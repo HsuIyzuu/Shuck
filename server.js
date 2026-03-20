@@ -68,6 +68,9 @@ db.exec(`
 // ── Helper ───────────────────────────────────────────────────
 const ok  = (res, data) => res.json({ ok: true, data });
 const err = (res, msg, status = 400) => res.status(status).json({ ok: false, error: msg });
+function createApp() {
+  return app;
+}
 
 // ============================================================
 // WORDS
@@ -249,8 +252,12 @@ app.post('/api/ai', async (req, res) => {
 });
 
 // ── Start ────────────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`\n✅ Verbly server running at http://localhost:${PORT}`);
-  console.log(`   Database: verbly.db`);
-  console.log(`   Press Ctrl+C to stop\n`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`\n✅ Verbly server running at http://localhost:${PORT}`);
+    console.log(`   Database: verbly.db`);
+    console.log(`   Press Ctrl+C to stop\n`);
+  });
+}
+
+module.exports = { createApp };
