@@ -9,250 +9,253 @@ const Database = require('better-sqlite3');
 const cors = require('cors');
 const path = require('path');
 
-const app = express();
 const PORT = 3000;
 
-// ── Middleware ───────────────────────────────────────────────
-app.use(cors());
-app.use(express.json({ limit: '10mb' }));
-
-// Serve the frontend HTML from the same folder
-app.use(express.static(path.join(__dirname, 'public')));
-
-// ── Database setup ───────────────────────────────────────────
-const db = new Database(path.join(__dirname, 'verbly.db'));
-
-// Enable WAL mode for better performance
-db.pragma('journal_mode = WAL');
-
-// Create tables if they don't exist
-db.exec(`
-  CREATE TABLE IF NOT EXISTS words (
-    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    word      TEXT NOT NULL,
-    pos       TEXT,
-    hint      TEXT,
-    def       TEXT,
-    ex        TEXT,
-    tags      TEXT DEFAULT '[]',
-    added     TEXT DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS expressions (
-    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    phrase    TEXT NOT NULL,
-    type      TEXT,
-    note      TEXT,
-    source    TEXT,
-    added     TEXT DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS submissions (
-    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    task      INTEGER,
-    topic     TEXT,
-    essay     TEXT,
-    scores    TEXT,
-    date      TEXT DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS materials (
-    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    name      TEXT NOT NULL,
-    content   TEXT,
-    size      INTEGER,
-    added     TEXT DEFAULT (datetime('now'))
-  );
-`);
-
-// ── Helper ───────────────────────────────────────────────────
-const ok  = (res, data) => res.json({ ok: true, data });
-const err = (res, msg, status = 400) => res.status(status).json({ ok: false, error: msg });
 function createApp() {
+  const app = express();
+
+  // ── Middleware ───────────────────────────────────────────────
+  app.use(cors());
+  app.use(express.json({ limit: '10mb' }));
+
+  // Serve the frontend HTML from the same folder
+  app.use(express.static(path.join(__dirname, 'public')));
+
+  // ── Database setup ───────────────────────────────────────────
+  const db = new Database(path.join(__dirname, 'verbly.db'));
+
+  // Enable WAL mode for better performance
+  db.pragma('journal_mode = WAL');
+
+  // Create tables if they don't exist
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS words (
+      id        INTEGER PRIMARY KEY AUTOINCREMENT,
+      word      TEXT NOT NULL,
+      pos       TEXT,
+      hint      TEXT,
+      def       TEXT,
+      ex        TEXT,
+      tags      TEXT DEFAULT '[]',
+      added     TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS expressions (
+      id        INTEGER PRIMARY KEY AUTOINCREMENT,
+      phrase    TEXT NOT NULL,
+      type      TEXT,
+      note      TEXT,
+      source    TEXT,
+      added     TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS submissions (
+      id        INTEGER PRIMARY KEY AUTOINCREMENT,
+      task      INTEGER,
+      topic     TEXT,
+      essay     TEXT,
+      scores    TEXT,
+      date      TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS materials (
+      id        INTEGER PRIMARY KEY AUTOINCREMENT,
+      name      TEXT NOT NULL,
+      content   TEXT,
+      size      INTEGER,
+      added     TEXT DEFAULT (datetime('now'))
+    );
+  `);
+
+  // ── Helper ───────────────────────────────────────────────────
+  const ok  = (res, data) => res.json({ ok: true, data });
+  const err = (res, msg, status = 400) => res.status(status).json({ ok: false, error: msg });
+
+  // ============================================================
+  // WORDS
+  // ============================================================
+
+  // GET all words (optional ?tag=pronunciation filter)
+  app.get('/api/words', (req, res) => {
+    const { tag } = req.query;
+    let rows;
+    if (tag && tag !== 'all') {
+      // tags stored as JSON array string — filter in JS
+      rows = db.prepare('SELECT * FROM words ORDER BY id DESC').all()
+                .filter(w => {
+                  try { return JSON.parse(w.tags || '[]').includes(tag); }
+                  catch { return false; }
+                });
+    } else {
+      rows = db.prepare('SELECT * FROM words ORDER BY id DESC').all();
+    }
+    ok(res, rows);
+  });
+
+  // POST add a word
+  app.post('/api/words', (req, res) => {
+    const { word, pos, hint, def, ex, tags } = req.body;
+    if (!word) return err(res, 'word is required');
+    const stmt = db.prepare(
+      'INSERT INTO words (word, pos, hint, def, ex, tags) VALUES (?, ?, ?, ?, ?, ?)'
+    );
+    const info = stmt.run(word, pos || '', hint || '', def || '', ex || '', JSON.stringify(tags || []));
+    const row = db.prepare('SELECT * FROM words WHERE id = ?').get(info.lastInsertRowid);
+    ok(res, row);
+  });
+
+  // PUT update a word (tags, definition, etc.)
+  app.put('/api/words/:id', (req, res) => {
+    const { id } = req.params;
+    const { word, pos, hint, def, ex, tags } = req.body;
+    const existing = db.prepare('SELECT * FROM words WHERE id = ?').get(id);
+    if (!existing) return err(res, 'Word not found', 404);
+
+    db.prepare(
+      'UPDATE words SET word=?, pos=?, hint=?, def=?, ex=?, tags=? WHERE id=?'
+    ).run(
+      word  ?? existing.word,
+      pos   ?? existing.pos,
+      hint  ?? existing.hint,
+      def   ?? existing.def,
+      ex    ?? existing.ex,
+      tags !== undefined ? JSON.stringify(tags) : existing.tags,
+      id
+    );
+    ok(res, db.prepare('SELECT * FROM words WHERE id = ?').get(id));
+  });
+
+  // DELETE a word
+  app.delete('/api/words/:id', (req, res) => {
+    const info = db.prepare('DELETE FROM words WHERE id = ?').run(req.params.id);
+    if (info.changes === 0) return err(res, 'Word not found', 404);
+    ok(res, { deleted: req.params.id });
+  });
+
+  // ============================================================
+  // EXPRESSIONS (Listening)
+  // ============================================================
+
+  app.get('/api/expressions', (req, res) => {
+    const { type } = req.query;
+    let rows;
+    if (type && type !== 'all') {
+      rows = db.prepare('SELECT * FROM expressions WHERE type = ? ORDER BY id DESC').all(type);
+    } else {
+      rows = db.prepare('SELECT * FROM expressions ORDER BY id DESC').all();
+    }
+    ok(res, rows);
+  });
+
+  app.post('/api/expressions', (req, res) => {
+    const { phrase, type, note, source } = req.body;
+    if (!phrase) return err(res, 'phrase is required');
+    const info = db.prepare(
+      'INSERT INTO expressions (phrase, type, note, source) VALUES (?, ?, ?, ?)'
+    ).run(phrase, type || '', note || '', source || '');
+    ok(res, db.prepare('SELECT * FROM expressions WHERE id = ?').get(info.lastInsertRowid));
+  });
+
+  app.delete('/api/expressions/:id', (req, res) => {
+    const info = db.prepare('DELETE FROM expressions WHERE id = ?').run(req.params.id);
+    if (info.changes === 0) return err(res, 'Expression not found', 404);
+    ok(res, { deleted: req.params.id });
+  });
+
+  // ============================================================
+  // WRITING SUBMISSIONS
+  // ============================================================
+
+  app.get('/api/submissions', (req, res) => {
+    const rows = db.prepare('SELECT * FROM submissions ORDER BY id DESC').all();
+    // Parse scores JSON for each row
+    ok(res, rows.map(r => ({ ...r, scores: JSON.parse(r.scores || 'null') })));
+  });
+
+  app.post('/api/submissions', (req, res) => {
+    const { task, topic, essay, scores } = req.body;
+    if (!essay) return err(res, 'essay is required');
+    const info = db.prepare(
+      'INSERT INTO submissions (task, topic, essay, scores) VALUES (?, ?, ?, ?)'
+    ).run(task || 2, topic || '', essay, JSON.stringify(scores || null));
+    const row = db.prepare('SELECT * FROM submissions WHERE id = ?').get(info.lastInsertRowid);
+    ok(res, { ...row, scores: JSON.parse(row.scores || 'null') });
+  });
+
+  app.delete('/api/submissions/:id', (req, res) => {
+    const info = db.prepare('DELETE FROM submissions WHERE id = ?').run(req.params.id);
+    if (info.changes === 0) return err(res, 'Submission not found', 404);
+    ok(res, { deleted: req.params.id });
+  });
+
+  // ============================================================
+  // READING MATERIALS
+  // ============================================================
+
+  app.get('/api/materials', (req, res) => {
+    // Don't return full content in list — just metadata
+    const rows = db.prepare('SELECT id, name, size, added FROM materials ORDER BY id DESC').all();
+    ok(res, rows);
+  });
+
+  app.get('/api/materials/:id', (req, res) => {
+    const row = db.prepare('SELECT * FROM materials WHERE id = ?').get(req.params.id);
+    if (!row) return err(res, 'Material not found', 404);
+    ok(res, row);
+  });
+
+  app.post('/api/materials', (req, res) => {
+    const { name, content } = req.body;
+    if (!name || !content) return err(res, 'name and content are required');
+    const info = db.prepare(
+      'INSERT INTO materials (name, content, size) VALUES (?, ?, ?)'
+    ).run(name, content, content.length);
+    const row = db.prepare('SELECT id, name, size, added FROM materials WHERE id = ?').get(info.lastInsertRowid);
+    ok(res, row);
+  });
+
+  app.delete('/api/materials/:id', (req, res) => {
+    const info = db.prepare('DELETE FROM materials WHERE id = ?').run(req.params.id);
+    if (info.changes === 0) return err(res, 'Material not found', 404);
+    ok(res, { deleted: req.params.id });
+  });
+
+  // ============================================================
+  // ANTHROPIC PROXY — keeps your API key secret on the server
+  // ============================================================
+  app.post('/api/ai', async (req, res) => {
+    const { system, messages, max_tokens } = req.body;
+    const apiKey = process.env.ANTHROPIC_API_KEY;
+    if (!apiKey) return err(res, 'ANTHROPIC_API_KEY not set in environment', 500);
+
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: max_tokens || 1000,
+          system,
+          messages,
+        }),
+      });
+      const data = await response.json();
+      ok(res, data);
+    } catch (e) {
+      err(res, 'AI request failed: ' + e.message, 500);
+    }
+  });
+
   return app;
 }
 
-// ============================================================
-// WORDS
-// ============================================================
-
-// GET all words (optional ?tag=pronunciation filter)
-app.get('/api/words', (req, res) => {
-  const { tag } = req.query;
-  let rows;
-  if (tag && tag !== 'all') {
-    // tags stored as JSON array string — filter in JS
-    rows = db.prepare('SELECT * FROM words ORDER BY id DESC').all()
-              .filter(w => {
-                try { return JSON.parse(w.tags || '[]').includes(tag); }
-                catch { return false; }
-              });
-  } else {
-    rows = db.prepare('SELECT * FROM words ORDER BY id DESC').all();
-  }
-  ok(res, rows);
-});
-
-// POST add a word
-app.post('/api/words', (req, res) => {
-  const { word, pos, hint, def, ex, tags } = req.body;
-  if (!word) return err(res, 'word is required');
-  const stmt = db.prepare(
-    'INSERT INTO words (word, pos, hint, def, ex, tags) VALUES (?, ?, ?, ?, ?, ?)'
-  );
-  const info = stmt.run(word, pos || '', hint || '', def || '', ex || '', JSON.stringify(tags || []));
-  const row = db.prepare('SELECT * FROM words WHERE id = ?').get(info.lastInsertRowid);
-  ok(res, row);
-});
-
-// PUT update a word (tags, definition, etc.)
-app.put('/api/words/:id', (req, res) => {
-  const { id } = req.params;
-  const { word, pos, hint, def, ex, tags } = req.body;
-  const existing = db.prepare('SELECT * FROM words WHERE id = ?').get(id);
-  if (!existing) return err(res, 'Word not found', 404);
-
-  db.prepare(
-    'UPDATE words SET word=?, pos=?, hint=?, def=?, ex=?, tags=? WHERE id=?'
-  ).run(
-    word  ?? existing.word,
-    pos   ?? existing.pos,
-    hint  ?? existing.hint,
-    def   ?? existing.def,
-    ex    ?? existing.ex,
-    tags !== undefined ? JSON.stringify(tags) : existing.tags,
-    id
-  );
-  ok(res, db.prepare('SELECT * FROM words WHERE id = ?').get(id));
-});
-
-// DELETE a word
-app.delete('/api/words/:id', (req, res) => {
-  const info = db.prepare('DELETE FROM words WHERE id = ?').run(req.params.id);
-  if (info.changes === 0) return err(res, 'Word not found', 404);
-  ok(res, { deleted: req.params.id });
-});
-
-// ============================================================
-// EXPRESSIONS (Listening)
-// ============================================================
-
-app.get('/api/expressions', (req, res) => {
-  const { type } = req.query;
-  let rows;
-  if (type && type !== 'all') {
-    rows = db.prepare('SELECT * FROM expressions WHERE type = ? ORDER BY id DESC').all(type);
-  } else {
-    rows = db.prepare('SELECT * FROM expressions ORDER BY id DESC').all();
-  }
-  ok(res, rows);
-});
-
-app.post('/api/expressions', (req, res) => {
-  const { phrase, type, note, source } = req.body;
-  if (!phrase) return err(res, 'phrase is required');
-  const info = db.prepare(
-    'INSERT INTO expressions (phrase, type, note, source) VALUES (?, ?, ?, ?)'
-  ).run(phrase, type || '', note || '', source || '');
-  ok(res, db.prepare('SELECT * FROM expressions WHERE id = ?').get(info.lastInsertRowid));
-});
-
-app.delete('/api/expressions/:id', (req, res) => {
-  const info = db.prepare('DELETE FROM expressions WHERE id = ?').run(req.params.id);
-  if (info.changes === 0) return err(res, 'Expression not found', 404);
-  ok(res, { deleted: req.params.id });
-});
-
-// ============================================================
-// WRITING SUBMISSIONS
-// ============================================================
-
-app.get('/api/submissions', (req, res) => {
-  const rows = db.prepare('SELECT * FROM submissions ORDER BY id DESC').all();
-  // Parse scores JSON for each row
-  ok(res, rows.map(r => ({ ...r, scores: JSON.parse(r.scores || 'null') })));
-});
-
-app.post('/api/submissions', (req, res) => {
-  const { task, topic, essay, scores } = req.body;
-  if (!essay) return err(res, 'essay is required');
-  const info = db.prepare(
-    'INSERT INTO submissions (task, topic, essay, scores) VALUES (?, ?, ?, ?)'
-  ).run(task || 2, topic || '', essay, JSON.stringify(scores || null));
-  const row = db.prepare('SELECT * FROM submissions WHERE id = ?').get(info.lastInsertRowid);
-  ok(res, { ...row, scores: JSON.parse(row.scores || 'null') });
-});
-
-app.delete('/api/submissions/:id', (req, res) => {
-  const info = db.prepare('DELETE FROM submissions WHERE id = ?').run(req.params.id);
-  if (info.changes === 0) return err(res, 'Submission not found', 404);
-  ok(res, { deleted: req.params.id });
-});
-
-// ============================================================
-// READING MATERIALS
-// ============================================================
-
-app.get('/api/materials', (req, res) => {
-  // Don't return full content in list — just metadata
-  const rows = db.prepare('SELECT id, name, size, added FROM materials ORDER BY id DESC').all();
-  ok(res, rows);
-});
-
-app.get('/api/materials/:id', (req, res) => {
-  const row = db.prepare('SELECT * FROM materials WHERE id = ?').get(req.params.id);
-  if (!row) return err(res, 'Material not found', 404);
-  ok(res, row);
-});
-
-app.post('/api/materials', (req, res) => {
-  const { name, content } = req.body;
-  if (!name || !content) return err(res, 'name and content are required');
-  const info = db.prepare(
-    'INSERT INTO materials (name, content, size) VALUES (?, ?, ?)'
-  ).run(name, content, content.length);
-  const row = db.prepare('SELECT id, name, size, added FROM materials WHERE id = ?').get(info.lastInsertRowid);
-  ok(res, row);
-});
-
-app.delete('/api/materials/:id', (req, res) => {
-  const info = db.prepare('DELETE FROM materials WHERE id = ?').run(req.params.id);
-  if (info.changes === 0) return err(res, 'Material not found', 404);
-  ok(res, { deleted: req.params.id });
-});
-
-// ============================================================
-// ANTHROPIC PROXY — keeps your API key secret on the server
-// ============================================================
-app.post('/api/ai', async (req, res) => {
-  const { system, messages, max_tokens } = req.body;
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return err(res, 'ANTHROPIC_API_KEY not set in environment', 500);
-
-  try {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: max_tokens || 1000,
-        system,
-        messages,
-      }),
-    });
-    const data = await response.json();
-    ok(res, data);
-  } catch (e) {
-    err(res, 'AI request failed: ' + e.message, 500);
-  }
-});
-
 // ── Start ────────────────────────────────────────────────────
 if (require.main === module) {
+  const app = createApp();
   app.listen(PORT, () => {
     console.log(`\n✅ Verbly server running at http://localhost:${PORT}`);
     console.log(`   Database: verbly.db`);
