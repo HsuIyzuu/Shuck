@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Verbly</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,700;1,9..144,300&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink:    #1a1814;
+  --paper:  #f5f1e8;
+  --cream:  #ede9dc;
+  --card:   #ffffff;
+  --muted:  #8a8070;
+  --border: #d4cfc2;
+  --accent: #c84b2f;
+  --accent2:#2e6b4f;
+  --serif:  'Fraunces', Georgia, serif;
+  --sans:   'DM Sans', sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--sans); min-height: 100vh; }
+
+nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 1.1rem 2.5rem; border-bottom: 1px solid var(--border);
+  background: var(--paper); position: sticky; top: 0; z-index: 100;
+}
+.logo { font-family: var(--serif); font-size: 1.6rem; font-weight: 700; color: var(--ink); letter-spacing: -0.02em; }
+.logo span { color: var(--accent); }
+.nav-tabs { display: flex; gap: 4px; }
+.tab { padding: 7px 18px; border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; background: none; color: var(--muted); font-family: var(--sans); transition: all .2s; }
+.tab:hover { color: var(--ink); background: var(--cream); }
+.tab.active { background: var(--ink); color: var(--paper); }
+
+.section { display: none; padding: 2.5rem; max-width: 880px; margin: 0 auto; }
+.section.active { display: block; }
+.section-title { font-family: var(--serif); font-size: 2rem; font-weight: 300; margin-bottom: .3rem; line-height: 1.2; }
+.section-title em { font-style: italic; color: var(--accent); }
+.section-sub { font-size: 14px; color: var(--muted); margin-bottom: 2rem; }
+
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; margin-bottom: 1rem; }
+.card-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 500; margin-bottom: 10px; }
+
+.btn { padding: 8px 22px; border-radius: 24px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; font-family: var(--sans); transition: all .2s; }
+.btn-primary { background: var(--accent); color: white; }
+.btn-primary:hover { background: #a83d26; }
+.btn-dark    { background: var(--ink); color: var(--paper); }
+.btn-dark:hover { background: #333; }
+.btn-green   { background: var(--accent2); color: white; }
+.btn-green:hover { background: #235c43; }
+.btn-outline { background: none; border: 1px solid var(--border); color: var(--ink); }
+.btn-outline:hover { border-color: var(--ink); }
+.btn-ghost   { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 5px 9px; border-radius: 8px; font-family: var(--sans); }
+.btn-ghost:hover { background: var(--cream); color: var(--ink); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+
+input[type=text], textarea, select {
+  font-family: var(--sans); font-size: 13px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 9px 14px; outline: none; transition: border .2s; width: 100%;
+}
+input[type=text]:focus, textarea:focus, select:focus { border-color: var(--accent); }
+textarea { resize: vertical; min-height: 130px; line-height: 1.8; border-radius: 14px; }
+select { border-radius: 20px; cursor: pointer; }
+
+.subtabs { display: flex; gap: 4px; background: var(--cream); border-radius: 24px; padding: 4px; width: fit-content; margin-bottom: 1.5rem; }
+.subtab { padding: 6px 18px; border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; background: none; color: var(--muted); font-family: var(--sans); transition: all .2s; }
+.subtab.active { background: var(--ink); color: var(--paper); }
+
+.pill-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 1.4rem; align-items: center; }
+.pill { padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--sans); transition: all .2s; display: flex; align-items: center; gap: 5px; }
+.pill:hover { border-color: var(--ink); color: var(--ink); }
+.pill.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+/* vocabulary */
+.word-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.word-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1.2rem 1.4rem; cursor: pointer; transition: all .2s; position: relative; overflow: hidden; }
+.word-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(200,75,47,.08); }
+.word-card.flipped .wfront { display: none; }
+.word-card.flipped .wback  { display: block; }
+.wback { display: none; }
+.word-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.word-en   { font-family: var(--serif); font-size: 1.35rem; font-weight: 500; color: var(--ink); }
+.word-pos  { font-size: 11px; color: var(--accent); font-weight: 500; text-transform: uppercase; letter-spacing: .06em; margin: 4px 0 6px; }
+.word-hint { font-size: 13px; color: var(--muted); }
+.word-def  { font-size: 14px; color: var(--ink); line-height: 1.6; margin-bottom: 8px; }
+.word-ex   { font-size: 13px; color: var(--muted); font-style: italic; line-height: 1.5; border-left: 3px solid var(--accent); padding-left: 10px; }
+.flip-hint { font-size: 10px; color: var(--border); position: absolute; bottom: 8px; right: 12px; }
+.word-actions { display: flex; gap: 5px; align-items: center; flex-shrink: 0; }
+.speak-btn { background: none; border: none; cursor: pointer; padding: 3px 5px; border-radius: 6px; color: var(--muted); font-size: 14px; transition: color .15s; }
+.speak-btn:hover { color: var(--accent); }
+.tag-dots { display: flex; gap: 4px; }
+.tag-dot { width: 9px; height: 9px; border-radius: 50%; cursor: pointer; transition: transform .15s; border: 1.5px solid transparent; }
+.tag-dot:hover { transform: scale(1.3); }
+.tag-dot.on { border-color: rgba(0,0,0,.22); transform: scale(1.15); }
+.tag-badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.tag-badge  { font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+
+/* modal */
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(26,24,20,.45); z-index: 200; align-items: center; justify-content: center; }
+.modal-overlay.open { display: flex; }
+.modal { background: var(--card); border-radius: 20px; padding: 2rem; width: 480px; max-width: 95vw; box-shadow: 0 24px 60px rgba(0,0,0,.15); }
+.modal-title { font-family: var(--serif); font-size: 1.4rem; font-weight: 500; margin-bottom: 1.2rem; }
+.form-row { margin-bottom: 12px; }
+.form-label { font-size: 12px; color: var(--muted); font-weight: 500; margin-bottom: 5px; display: block; }
+.tag-picker { display: flex; gap: 8px; flex-wrap: wrap; }
+.tag-pick-btn { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border); cursor: pointer; font-size: 12px; font-weight: 500; background: none; font-family: var(--sans); color: var(--muted); transition: all .15s; }
+.tag-pick-btn:hover { border-color: var(--ink); color: var(--ink); }
+.tag-pick-btn.sel { color: white; border-color: transparent; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 1.4rem; }
+
+/* listening */
+.listen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.col-label { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 500; margin-bottom: 8px; }
+.expr-item { padding: 11px 0; border-bottom: 1px solid var(--cream); }
+.expr-item:last-child { border-bottom: none; }
+.expr-phrase { font-size: 14px; font-weight: 500; color: var(--ink); }
+.expr-note   { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.expr-meta   { display: flex; gap: 5px; margin-top: 5px; }
+.expr-tag    { font-size: 10px; padding: 2px 9px; border-radius: 10px; background: var(--cream); color: var(--muted); font-weight: 500; }
+.diff-added   { background: #d4edda; color: #155724; border-radius: 3px; padding: 0 2px; }
+.diff-removed { background: #f8d7da; color: #721c24; border-radius: 3px; padding: 0 2px; text-decoration: line-through; }
+
+/* reading */
+.upload-zone { border: 2px dashed var(--border); border-radius: 16px; padding: 2.5rem; text-align: center; cursor: pointer; transition: border .2s; margin-bottom: 1rem; display: block; }
+.upload-zone:hover { border-color: var(--accent); }
+.upload-zone input { display: none; }
+.material-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--cream); gap: 10px; }
+.material-row:last-child { border-bottom: none; }
+.reading-body { font-size: 15px; line-height: 2; color: var(--ink); white-space: pre-wrap; }
+
+/* writing */
+.topic-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 1rem; }
+.topic-card { padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; transition: all .2s; background: var(--card); }
+.topic-card:hover { border-color: var(--accent); }
+.topic-card.sel { border-color: var(--accent); background: #fdf3f1; }
+.topic-type { font-size: 10px; text-transform: uppercase; letter-spacing: .07em; color: var(--accent); font-weight: 500; margin-bottom: 4px; }
+.topic-text { font-size: 13px; line-height: 1.5; color: var(--ink); }
+.score-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin-bottom: 1rem; }
+.score-box  { background: var(--cream); border-radius: 12px; padding: 12px; text-align: center; }
+.score-val  { font-family: var(--serif); font-size: 1.5rem; font-weight: 500; color: var(--ink); }
+.score-lbl  { font-size: 10px; color: var(--muted); margin-top: 3px; }
+
+/* loading / empty */
+.loading { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; padding: .8rem 0; }
+.dots span { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; margin-right: 2px; }
+.dots span:nth-child(2) { animation-delay: .2s; }
+.dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes pulse { 0%,80%,100%{opacity:.15;transform:scale(.8)} 40%{opacity:1;transform:scale(1)} }
+.empty { text-align: center; padding: 3rem 1rem; color: var(--muted); }
+.empty-icon { font-size: 2rem; opacity: .3; margin-bottom: .8rem; }
+.empty p { font-size: 14px; line-height: 1.7; }
+
+@media(max-width:620px) {
+  nav { padding: 1rem; flex-wrap: wrap; gap: 8px; }
+  .section { padding: 1.5rem 1rem; }
+  .word-grid, .listen-grid, .topic-grid, .score-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-title">Add a new word</div>
+    <div class="form-row"><label class="form-label">Word</label><input type="text" id="m-word" placeholder="e.g. eloquent"></div>
+    <div class="form-row"><label class="form-label">Part of speech</label><input type="text" id="m-pos" placeholder="adjective / noun / verb…"></div>
+    <div class="form-row"><label class="form-label">Short hint</label><input type="text" id="m-hint" placeholder="e.g. fluent and persuasive"></div>
+    <div class="form-row"><label class="form-label">Definition</label><input type="text" id="m-def" placeholder="Fluent and persuasive in speaking or writing."></div>
+    <div class="form-row"><label class="form-label">Example sentence</label><input type="text" id="m-ex" placeholder="She gave an eloquent speech at the ceremony."></div>
+    <div class="form-row">
+      <label class="form-label">Tags</label>
+      <div class="tag-picker">
+        <button class="tag-pick-btn" data-tag="pronunciation" onclick="toggleTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#e74c3c;display:inline-block"></span>Pronunciation</button>
+        <button class="tag-pick-btn" data-tag="meaning"       onclick="toggleTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#e67e22;display:inline-block"></span>Meaning confused</button>
+        <button class="tag-pick-btn" data-tag="memory"        onclick="toggleTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#2980b9;display:inline-block"></span>Hard to remember</button>
+        <button class="tag-pick-btn" data-tag="mastered"      onclick="toggleTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#27ae60;display:inline-block"></span>Mastered</button>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveWord()">Save word</button>
+    </div>
+  </div>
+</div>
+
+<!-- NAV -->
+<nav>
+  <div class="logo">Verb<span>ly</span></div>
+  <div class="nav-tabs">
+    <button class="tab active" onclick="showTab('vocab',this)">Vocabulary</button>
+    <button class="tab" onclick="showTab('listening',this)">Listening</button>
+    <button class="tab" onclick="showTab('reading',this)">Reading</button>
+    <button class="tab" onclick="showTab('writing',this)">Writing</button>
+  </div>
+</nav>
+
+<!-- VOCABULARY -->
+<div class="section active" id="sec-vocab">
+  <div class="section-title">Your <em>vocabulary</em></div>
+  <div class="section-sub">Click a card to flip it. Use 🔊 to hear pronunciation. Tap the dots to tag your weak areas.</div>
+  <div class="pill-row">
+    <button class="pill active" onclick="filterWords('all',this)">All words</button>
+    <button class="pill" onclick="filterWords('pronunciation',this)"><span style="width:7px;height:7px;border-radius:50%;background:#e74c3c;display:inline-block"></span>Pronunciation</button>
+    <button class="pill" onclick="filterWords('meaning',this)"><span style="width:7px;height:7px;border-radius:50%;background:#e67e22;display:inline-block"></span>Meaning confused</button>
+    <button class="pill" onclick="filterWords('memory',this)"><span style="width:7px;height:7px;border-radius:50%;background:#2980b9;display:inline-block"></span>Hard to remember</button>
+    <button class="pill" onclick="filterWords('mastered',this)"><span style="width:7px;height:7px;border-radius:50%;background:#27ae60;display:inline-block"></span>Mastered</button>
+    <button class="btn btn-primary" style="margin-left:auto" onclick="openModal()">+ Add word</button>
+  </div>
+  <div class="word-grid" id="word-grid"></div>
+  <div class="empty" id="vocab-empty" style="display:none">
+    <div class="empty-icon">📚</div>
+    <p>No words yet.<br>Press <strong>+ Add word</strong> to start your personal list.</p>
+  </div>
+</div>
+
+<!-- LISTENING -->
+<div class="section" id="sec-listening">
+  <div class="section-title">WSJ <em>listening</em></div>
+  <div class="section-sub">精听练习 — dictate what you hear, compare with the original, save native expressions.</div>
+  <div class="subtabs">
+    <button class="subtab active" onclick="switchListen('practice',this)">Practice</button>
+    <button class="subtab" onclick="switchListen('expressions',this)">Saved expressions</button>
+  </div>
+
+  <div id="listen-practice">
+    <div class="card" style="margin-bottom:1rem">
+      <div class="card-label">Episode info</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div><label class="form-label">Episode title</label><input type="text" id="ep-title" placeholder="e.g. WSJ Tech News Briefing — March 2025"></div>
+        <div><label class="form-label">Date</label><input type="text" id="ep-date" placeholder="2025-03-19"></div>
+      </div>
+    </div>
+    <div class="listen-grid">
+      <div><div class="col-label">My dictation</div><textarea id="my-dictation" style="min-height:200px" placeholder="Write what you heard…"></textarea></div>
+      <div><div class="col-label">Original transcript</div><textarea id="orig-transcript" style="min-height:200px" placeholder="Paste the original text after listening…"></textarea></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button class="btn btn-outline" onclick="compareDictation()">Compare ↔ show differences</button>
+      <button class="btn btn-dark" onclick="saveSession()">Save session</button>
+    </div>
+    <div id="diff-result" style="margin-top:1rem"></div>
+    <div id="expr-capture" style="display:none;margin-top:1.5rem">
+      <div class="card">
+        <div class="card-label">Capture an expression</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+          <div><label class="form-label">Phrase</label><input type="text" id="expr-phrase" placeholder="e.g. in the wake of"></div>
+          <div><label class="form-label">Type</label>
+            <select id="expr-type"><option>Idiom / phrase</option><option>Collocation</option><option>Grammar pattern</option><option>Useful word</option><option>Transition</option></select>
+          </div>
+        </div>
+        <div><label class="form-label">Note (meaning / usage)</label><input type="text" id="expr-note" placeholder="e.g. following a major event"></div>
+        <div style="margin-top:10px"><button class="btn btn-green" onclick="saveExpression()">Save expression</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="listen-expressions" style="display:none">
+    <div class="pill-row">
+      <button class="pill active" onclick="filterExpr('all',this)">All</button>
+      <button class="pill" onclick="filterExpr('Idiom / phrase',this)">Idioms</button>
+      <button class="pill" onclick="filterExpr('Collocation',this)">Collocations</button>
+      <button class="pill" onclick="filterExpr('Grammar pattern',this)">Grammar</button>
+      <button class="pill" onclick="filterExpr('Useful word',this)">Words</button>
+    </div>
+    <div class="card">
+      <div id="expr-list"></div>
+      <div class="empty" id="expr-empty"><div class="empty-icon">🎧</div><p>No expressions saved yet.</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- READING -->
+<div class="section" id="sec-reading">
+  <div class="section-title">Your <em>reading</em></div>
+  <div class="section-sub">Upload your own texts. Click any word to save it to your vocabulary.</div>
+  <div class="subtabs">
+    <button class="subtab active" onclick="switchRead('library',this)">My materials</button>
+    <button class="subtab" onclick="switchRead('viewer',this)">Reader</button>
+  </div>
+  <div id="read-library">
+    <label class="upload-zone">
+      <input type="file" accept=".txt,.md" onchange="handleUpload(event)">
+      <div style="font-size:1.8rem;opacity:.35;margin-bottom:.6rem">📄</div>
+      <div style="font-size:14px;font-weight:500;margin-bottom:4px">Drop a .txt file or click to upload</div>
+      <div style="font-size:12px;color:var(--muted)">Plain text files (.txt, .md)</div>
+    </label>
+    <div class="card">
+      <div class="card-label">Saved materials</div>
+      <div id="material-list"></div>
+      <div class="empty" id="material-empty"><div class="empty-icon">📁</div><p>No materials yet.</p></div>
+    </div>
+  </div>
+  <div id="read-viewer" style="display:none">
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:1rem">
+      <div id="read-title" style="font-family:var(--serif);font-size:1.2rem;font-weight:500;flex:1"></div>
+      <button class="btn btn-outline" onclick="switchRead('library',null)">← Library</button>
+    </div>
+    <div class="card">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:1rem">Click any word to add it to your vocabulary</div>
+      <div class="reading-body" id="reading-body"></div>
+    </div>
+  </div>
+</div>
+
+<!-- WRITING -->
+<div class="section" id="sec-writing">
+  <div class="section-title">IELTS <em>writing</em></div>
+  <div class="section-sub">Select a task type and topic, write your response, and get AI band scores on the 4 IELTS criteria.</div>
+  <div class="subtabs">
+    <button class="subtab active" onclick="switchWrite('practice',this)">Practice</button>
+    <button class="subtab" onclick="switchWrite('history',this)">My submissions</button>
+  </div>
+  <div id="write-practice">
+    <div class="card" style="margin-bottom:1rem">
+      <div class="card-label">Task type</div>
+      <div style="display:flex;gap:8px;margin-bottom:1.2rem">
+        <button class="btn btn-dark"    id="t1btn" onclick="setTask(1)">Task 1 — Describe data</button>
+        <button class="btn btn-primary" id="t2btn" onclick="setTask(2)">Task 2 — Essay</button>
+      </div>
+      <div class="card-label">Choose a topic</div>
+      <div class="topic-grid" id="topic-grid"></div>
+      <div style="margin-top:8px">
+        <label class="form-label">Or paste your own IELTS prompt</label>
+        <textarea id="custom-topic" style="min-height:70px" placeholder="Paste your own topic here…"></textarea>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-label" id="essay-label">Your essay (Task 2 — 250+ words)</div>
+      <textarea id="essay-input" style="min-height:260px" placeholder="Start writing here…" oninput="updateWCount()"></textarea>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap">
+        <span style="font-size:12px;color:var(--muted)" id="wcount">0 words</span>
+        <span style="font-size:12px;color:var(--muted)" id="wtarget">Target: 250+ words</span>
+        <button class="btn btn-primary" style="margin-left:auto" onclick="submitEssay()" id="submit-btn">Get AI score ✦</button>
+      </div>
+    </div>
+    <div id="feedback-area"></div>
+  </div>
+  <div id="write-history" style="display:none">
+    <div id="sub-list"></div>
+    <div class="empty" id="sub-empty"><div class="empty-icon">✍️</div><p>No submissions yet.</p></div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:3000/api';
+const TAG_CFG = {
+  pronunciation:{ color:'#e74c3c', label:'Pronunciation' },
+  meaning:      { color:'#e67e22', label:'Meaning confused' },
+  memory:       { color:'#2980b9', label:'Hard to remember' },
+  mastered:     { color:'#27ae60', label:'Mastered' },
+};
+
+const DB = {
+  getWords:       async (tag)  => { try { const r=await fetch(`${API}/words${tag&&tag!=='all'?'?tag='+tag:''}`); return (await r.json()).data||[]; } catch{ return []; } },
+  addWord:        async (w)    => { const r=await fetch(`${API}/words`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(w)}); return (await r.json()).data; },
+  updateWord:     async (id,p) => { await fetch(`${API}/words/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)}); },
+  deleteWord:     async (id)   => { await fetch(`${API}/words/${id}`,{method:'DELETE'}); },
+  getExpressions: async (type) => { try { const r=await fetch(`${API}/expressions${type&&type!=='all'?'?type='+encodeURIComponent(type):''}`); return (await r.json()).data||[]; } catch{ return []; } },
+  addExpression:  async (e)    => { await fetch(`${API}/expressions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(e)}); },
+  deleteExpr:     async (id)   => { await fetch(`${API}/expressions/${id}`,{method:'DELETE'}); },
+  getSubmissions: async ()     => { try { const r=await fetch(`${API}/submissions`); return (await r.json()).data||[]; } catch{ return []; } },
+  addSubmission:  async (s)    => { await fetch(`${API}/submissions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(s)}); },
+  getMaterials:   async ()     => { try { const r=await fetch(`${API}/materials`); return (await r.json()).data||[]; } catch{ return []; } },
+  getMaterial:    async (id)   => { const r=await fetch(`${API}/materials/${id}`); return (await r.json()).data; },
+  addMaterial:    async (m)    => { await fetch(`${API}/materials`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)}); },
+  deleteMaterial: async (id)   => { await fetch(`${API}/materials/${id}`,{method:'DELETE'}); },
+  ai: async (system, messages) => {
+    const r=await fetch(`${API}/ai`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system,messages,max_tokens:1000})});
+    const j=await r.json(); return j.data?.content?.map(b=>b.text||'').join('')||'';
+  },
+};
+
+// NAV
+function showTab(name,el) {
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('sec-'+name).classList.add('active');
+  if(el) el.classList.add('active');
+  if(name==='listening') renderExpressions();
+  if(name==='reading')   renderMaterials();
+  if(name==='writing')   renderSubmissions();
+}
+
+// VOCABULARY
+let currentFilter='all';
+async function renderWords() {
+  const words=await DB.getWords(currentFilter);
+  const grid=document.getElementById('word-grid');
+  const empty=document.getElementById('vocab-empty');
+  if(!words.length){
+    grid.innerHTML=''; empty.style.display='block';
+    empty.querySelector('p').innerHTML=currentFilter==='all'
+      ?'No words yet.<br>Press <strong>+ Add word</strong> to start your personal list.'
+      :`No words tagged as <strong>${TAG_CFG[currentFilter]?.label}</strong>.`;
+    return;
+  }
+  empty.style.display='none';
+  grid.innerHTML=words.map(w=>{
+    const tags=typeof w.tags==='string'?JSON.parse(w.tags||'[]'):(w.tags||[]);
+    const dots=Object.entries(TAG_CFG).map(([k,c])=>
+      `<span class="tag-dot ${tags.includes(k)?'on':''}"
+        style="background:${c.color};${!tags.includes(k)?'opacity:.2':''}"
+        title="${c.label}"
+        onclick="event.stopPropagation();toggleWordTag(${w.id},'${k}',${JSON.stringify(tags).replace(/"/g,'&quot;')})"></span>`
+    ).join('');
+    const badges=tags.map(t=>`<span class="tag-badge" style="background:${TAG_CFG[t]?.color}20;color:${TAG_CFG[t]?.color}">${TAG_CFG[t]?.label}</span>`).join('');
+    return `
+    <div class="word-card" id="wc-${w.id}" onclick="flipCard(${w.id})">
+      <div class="wfront">
+        <div class="word-header">
+          <div>
+            <div class="word-en">${w.word}</div>
+            <div class="word-pos">${w.pos}</div>
+            <div class="word-hint">${w.hint}</div>
+          </div>
+          <div class="word-actions">
+            <button class="speak-btn" onclick="event.stopPropagation();speak('${w.word}')" title="Pronounce">🔊</button>
+            <div class="tag-dots">${dots}</div>
+            <button class="speak-btn" style="color:#d4cfc2" onclick="event.stopPropagation();deleteWord(${w.id})" title="Delete">✕</button>
+          </div>
+        </div>
+        ${badges?`<div class="tag-badges">${badges}</div>`:''}
+        <div class="flip-hint">tap to flip →</div>
+      </div>
+      <div class="wback">
+        <div class="word-pos">${w.pos}</div>
+        <div class="word-def">${w.def}</div>
+        <div class="word-ex">"${w.ex}"</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function flipCard(id){ document.getElementById('wc-'+id)?.classList.toggle('flipped'); }
+function speak(word){ const u=new SpeechSynthesisUtterance(word);u.lang='en-US';u.rate=0.9;speechSynthesis.cancel();speechSynthesis.speak(u); }
+
+async function toggleWordTag(id,tag,currentTags){
+  const tags=[...currentTags]; const i=tags.indexOf(tag);
+  i>-1?tags.splice(i,1):tags.push(tag);
+  await DB.updateWord(id,{tags}); renderWords();
+}
+async function deleteWord(id){ if(!confirm('Delete this word?'))return; await DB.deleteWord(id); renderWords(); }
+function filterWords(tag,el){ currentFilter=tag; document.querySelectorAll('#sec-vocab .pill').forEach(b=>b.classList.remove('active')); el?.classList.add('active'); renderWords(); }
+
+let selTags=[];
+function openModal(){
+  selTags=[];
+  ['m-word','m-pos','m-hint','m-def','m-ex'].forEach(id=>document.getElementById(id).value='');
+  document.querySelectorAll('.tag-pick-btn').forEach(b=>{b.classList.remove('sel');b.style.background='';b.style.color='';});
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('m-word').focus();
+}
+function closeModal(){ document.getElementById('modal').classList.remove('open'); }
+function toggleTag(btn){
+  const tag=btn.dataset.tag,i=selTags.indexOf(tag);
+  if(i>-1){selTags.splice(i,1);btn.classList.remove('sel');btn.style.background='';btn.style.color='';}
+  else{selTags.push(tag);btn.classList.add('sel');btn.style.background=TAG_CFG[tag].color;btn.style.color='white';}
+}
+async function saveWord(){
+  const word=document.getElementById('m-word').value.trim();
+  if(!word){alert('Please enter a word.');return;}
+  await DB.addWord({word,pos:document.getElementById('m-pos').value.trim()||'n/a',hint:document.getElementById('m-hint').value.trim()||'',def:document.getElementById('m-def').value.trim()||'',ex:document.getElementById('m-ex').value.trim()||'',tags:[...selTags]});
+  closeModal(); renderWords();
+}
+async function seedWords(){
+  const ex=await DB.getWords(); if(ex.length) return;
+  const s=[
+    {word:'eloquent',pos:'adjective',hint:'fluent and persuasive',def:'Fluent and persuasive in speaking or writing.',ex:'She gave an eloquent speech at the ceremony.',tags:['pronunciation']},
+    {word:'mitigate',pos:'verb',hint:'make something less severe',def:'To make something less severe, serious, or painful.',ex:'These measures will help mitigate the impact of climate change.',tags:['meaning']},
+    {word:'pervasive',pos:'adjective',hint:'spreading widely everywhere',def:'Spreading widely throughout an area or group of people.',ex:'Social media has had a pervasive influence on modern culture.',tags:['memory']},
+  ];
+  for(const w of s) await DB.addWord(w);
+}
+
+// LISTENING
+function switchListen(panel,el){
+  document.getElementById('listen-practice').style.display=panel==='practice'?'block':'none';
+  document.getElementById('listen-expressions').style.display=panel==='expressions'?'block':'none';
+  document.querySelectorAll('#sec-listening .subtab').forEach(b=>b.classList.remove('active'));
+  el?.classList.add('active');
+  if(panel==='expressions') renderExpressions();
+}
+function compareDictation(){
+  const mine=document.getElementById('my-dictation').value.trim();
+  const orig=document.getElementById('orig-transcript').value.trim();
+  if(!mine||!orig){alert('Please fill in both columns first.');return;}
+  const mw=mine.split(/\s+/),ow=orig.split(/\s+/);
+  let html='<div class="card"><div class="card-label">Comparison result</div><div style="line-height:2.2;font-size:14px">';
+  for(let i=0;i<ow.length;i++){
+    const a=(mw[i]||'').toLowerCase().replace(/[^a-z]/g,'');
+    const b=ow[i].toLowerCase().replace(/[^a-z]/g,'');
+    if(a===b) html+=ow[i]+' ';
+    else{ if(mw[i]) html+=`<span class="diff-removed">${mw[i]}</span> `; html+=`<span class="diff-added">${ow[i]}</span> `; }
+  }
+  html+='</div></div>';
+  document.getElementById('diff-result').innerHTML=html;
+  document.getElementById('expr-capture').style.display='block';
+}
+function saveSession(){ if(!document.getElementById('my-dictation').value.trim()){alert('Write your dictation first.');return;} alert('Session noted! Save any useful phrases below.'); }
+async function saveExpression(){
+  const phrase=document.getElementById('expr-phrase').value.trim();
+  if(!phrase){alert('Please enter a phrase.');return;}
+  await DB.addExpression({phrase,type:document.getElementById('expr-type').value,note:document.getElementById('expr-note').value.trim()});
+  document.getElementById('expr-phrase').value=''; document.getElementById('expr-note').value='';
+  alert(`"${phrase}" saved!`);
+}
+let exprFilter='all';
+function filterExpr(type,el){ exprFilter=type; document.querySelectorAll('#listen-expressions .pill').forEach(b=>b.classList.remove('active')); el?.classList.add('active'); renderExpressions(); }
+async function renderExpressions(){
+  const exprs=await DB.getExpressions(exprFilter);
+  const list=document.getElementById('expr-list'),empty=document.getElementById('expr-empty');
+  if(!exprs.length){list.innerHTML='';empty.style.display='block';return;}
+  empty.style.display='none';
+  list.innerHTML=exprs.map(e=>`
+    <div class="expr-item">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="expr-phrase">${e.phrase}</div>
+          <div class="expr-note">${e.note||''}</div>
+          <div class="expr-meta"><span class="expr-tag">${e.type}</span><span class="expr-tag">${(e.added||'').slice(0,10)}</span></div>
+        </div>
+        <div style="display:flex;gap:4px">
+          <button class="speak-btn" onclick="speak('${e.phrase.replace(/'/g,"\\'")}')">🔊</button>
+          <button class="btn-ghost" onclick="delExpr(${e.id})">✕</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+async function delExpr(id){ await DB.deleteExpr(id); renderExpressions(); }
+
+// READING
+function switchRead(panel,el){
+  document.getElementById('read-library').style.display=panel==='library'?'block':'none';
+  document.getElementById('read-viewer').style.display=panel==='viewer'?'block':'none';
+  const tabs=document.querySelectorAll('#sec-reading .subtab');
+  tabs.forEach(b=>b.classList.remove('active'));
+  if(el) el.classList.add('active');
+  else tabs[panel==='library'?0:1]?.classList.add('active');
+}
+function handleUpload(e){
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=async ev=>{ await DB.addMaterial({name:file.name,content:ev.target.result}); renderMaterials(); };
+  reader.readAsText(file);
+}
+async function renderMaterials(){
+  const mats=await DB.getMaterials();
+  const list=document.getElementById('material-list'),empty=document.getElementById('material-empty');
+  if(!mats.length){list.innerHTML='';empty.style.display='block';return;}
+  empty.style.display='none';
+  list.innerHTML=mats.map(m=>`
+    <div class="material-row">
+      <div>
+        <div style="font-size:14px;font-weight:500">${m.name}</div>
+        <div style="font-size:11px;color:var(--muted)">${((m.size||0)/1024).toFixed(1)} KB · ${(m.added||'').slice(0,10)}</div>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-outline" style="padding:6px 14px;font-size:12px" onclick="openMaterial(${m.id})">Read →</button>
+        <button class="btn-ghost" onclick="delMaterial(${m.id})">✕</button>
+      </div>
+    </div>`).join('');
+}
+async function openMaterial(id){
+  const m=await DB.getMaterial(id);
+  document.getElementById('read-title').textContent=m.name;
+  const html=m.content.split(/(\s+)/).map(tok=>{
+    if(/\s/.test(tok)) return tok;
+    const clean=tok.replace(/[^a-zA-Z']/g,''); if(!clean) return tok;
+    return `<span style="cursor:pointer;border-radius:3px;padding:0 1px;transition:background .1s" onmouseenter="this.style.background='#fff3cd'" onmouseleave="this.style.background=''" onclick="pickWord('${clean.toLowerCase()}')">${tok}</span>`;
+  }).join('');
+  document.getElementById('reading-body').innerHTML=html;
+  switchRead('viewer',null);
+}
+async function pickWord(word){
+  if(!word||word.length<2) return;
+  const words=await DB.getWords();
+  if(words.find(w=>w.word.toLowerCase()===word)){alert(`"${word}" is already in your vocabulary!`);return;}
+  document.getElementById('m-word').value=word; openModal();
+}
+async function delMaterial(id){ if(!confirm('Delete this material?'))return; await DB.deleteMaterial(id); renderMaterials(); }
+
+// WRITING
+let currentTask=2,selectedTopic=null;
+const T2=[
+  {type:'Task 2 · Opinion',text:'Some people believe that studying abroad is the best way to learn a language. To what extent do you agree or disagree?'},
+  {type:'Task 2 · Discussion',text:'Some argue that technology is making people less sociable. Others disagree. Discuss both views and give your own opinion.'},
+  {type:'Task 2 · Problem & Solution',text:'Air pollution in cities is a growing problem. What are its main causes and what measures can be taken to address it?'},
+  {type:'Task 2 · Advantages & Disadvantages',text:'Many young people now work from home. What are the advantages and disadvantages of this trend?'},
+];
+const T1=[
+  {type:'Task 1 · Bar chart',text:'The bar chart shows the percentage of students choosing different subjects at a UK university in 2010 and 2020. Summarise the information and make comparisons.'},
+  {type:'Task 1 · Line graph',text:'The graph shows changes in the amount of fish caught in four countries between 1990 and 2015. Summarise the main features.'},
+  {type:'Task 1 · Process',text:'The diagram shows how paper is recycled. Summarise the information by selecting and reporting the main features.'},
+  {type:'Task 1 · Map',text:'The maps show the layout of a town in 1950 and the present day. Summarise the key changes.'},
+];
+function setTask(n){
+  currentTask=n; selectedTopic=null;
+  document.getElementById('t1btn').className='btn '+(n===1?'btn-primary':'btn-dark');
+  document.getElementById('t2btn').className='btn '+(n===2?'btn-primary':'btn-dark');
+  document.getElementById('essay-label').textContent=n===2?'Your essay (Task 2 — 250+ words)':'Your response (Task 1 — 150+ words)';
+  document.getElementById('wtarget').textContent=n===2?'Target: 250+ words':'Target: 150+ words';
+  renderTopics();
+}
+function renderTopics(){
+  const topics=currentTask===2?T2:T1;
+  document.getElementById('topic-grid').innerHTML=topics.map((t,i)=>`
+    <div class="topic-card" onclick="selectTopic(${i},this)">
+      <div class="topic-type">${t.type}</div>
+      <div class="topic-text">${t.text}</div>
+    </div>`).join('');
+}
+function selectTopic(i,el){ selectedTopic=(currentTask===2?T2:T1)[i]; document.querySelectorAll('.topic-card').forEach(c=>c.classList.remove('sel')); el.classList.add('sel'); document.getElementById('custom-topic').value=''; }
+function updateWCount(){ const n=document.getElementById('essay-input').value.trim().split(/\s+/).filter(Boolean).length; document.getElementById('wcount').textContent=n+' words'; }
+function switchWrite(panel,el){
+  document.getElementById('write-practice').style.display=panel==='practice'?'block':'none';
+  document.getElementById('write-history').style.display=panel==='history'?'block':'none';
+  document.querySelectorAll('#sec-writing .subtab').forEach(b=>b.classList.remove('active'));
+  el?.classList.add('active');
+  if(panel==='history') renderSubmissions();
+}
+async function submitEssay(){
+  const essay=document.getElementById('essay-input').value.trim();
+  const topic=document.getElementById('custom-topic').value.trim()||selectedTopic?.text;
+  if(!topic){alert('Please select or enter a topic first.');return;}
+  if(!essay||essay.split(/\s+/).length<30){alert('Please write more before submitting.');return;}
+  const btn=document.getElementById('submit-btn'),area=document.getElementById('feedback-area');
+  btn.disabled=true;
+  area.innerHTML=`<div class="loading"><div class="dots"><span></span><span></span><span></span></div> Scoring your essay…</div>`;
+  try{
+    const raw=await DB.ai(
+      'You are an expert IELTS examiner. Score strictly using official band descriptors. Respond ONLY with valid JSON, no markdown.',
+      [{role:'user',content:`IELTS Task ${currentTask} prompt: "${topic}"\n\nStudent essay:\n"${essay}"\n\nReturn JSON: {"task_achievement":<1-9>,"coherence_cohesion":<1-9>,"lexical_resource":<1-9>,"grammatical_range":<1-9>,"overall":<avg to nearest 0.5>,"strengths":"...","improvements":"...","tip":"..."}`}]
+    );
+    const result=JSON.parse(raw.replace(/```json|```/g,'').trim());
+    area.innerHTML=`
+      <div class="card" style="margin-top:1rem">
+        <div class="card-label">IELTS band scores</div>
+        <div class="score-grid">
+          <div class="score-box"><div class="score-val">${result.task_achievement}</div><div class="score-lbl">Task Achievement</div></div>
+          <div class="score-box"><div class="score-val">${result.coherence_cohesion}</div><div class="score-lbl">Coherence & Cohesion</div></div>
+          <div class="score-box"><div class="score-val">${result.lexical_resource}</div><div class="score-lbl">Lexical Resource</div></div>
+          <div class="score-box"><div class="score-val">${result.grammatical_range}</div><div class="score-lbl">Grammar Range</div></div>
+        </div>
+        <div style="text-align:center;margin-bottom:1.2rem">
+          <span style="font-family:var(--serif);font-size:2.8rem;font-weight:700;color:var(--accent)">${result.overall}</span>
+          <span style="font-size:13px;color:var(--muted);margin-left:8px">Overall Band</span>
+        </div>
+        <div style="font-size:14px;line-height:1.8">
+          <p style="margin-bottom:.8rem"><strong>Strengths:</strong> ${result.strengths}</p>
+          <p style="margin-bottom:.8rem"><strong>To improve:</strong> ${result.improvements}</p>
+          <p><strong>Top tip:</strong> ${result.tip}</p>
+        </div>
+      </div>`;
+    await DB.addSubmission({task:currentTask,topic,essay,scores:result});
+  }catch(e){
+    area.innerHTML=`<div class="card" style="color:var(--accent)">Could not get feedback — make sure server.js is running and ANTHROPIC_API_KEY is set.</div>`;
+  }
+  btn.disabled=false;
+}
+async function renderSubmissions(){
+  const subs=await DB.getSubmissions();
+  const list=document.getElementById('sub-list'),empty=document.getElementById('sub-empty');
+  if(!subs.length){list.innerHTML='';empty.style.display='block';return;}
+  empty.style.display='none';
+  list.innerHTML=subs.map(s=>`
+    <div class="card" style="margin-bottom:.8rem">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        <div>
+          <span style="font-size:11px;background:var(--cream);padding:3px 10px;border-radius:10px;color:var(--muted);font-weight:500">Task ${s.task}</span>
+          <span style="font-size:11px;color:var(--muted);margin-left:8px">${(s.date||'').slice(0,10)}</span>
+        </div>
+        <span style="font-family:var(--serif);font-size:1.6rem;font-weight:700;color:var(--accent)">Band ${s.scores?.overall}</span>
+      </div>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:10px;line-height:1.5">${(s.topic||'').slice(0,120)}…</div>
+      <div class="score-grid" style="gap:6px">
+        <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${s.scores?.task_achievement}</div><div class="score-lbl">Task</div></div>
+        <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${s.scores?.coherence_cohesion}</div><div class="score-lbl">Coherence</div></div>
+        <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${s.scores?.lexical_resource}</div><div class="score-lbl">Lexical</div></div>
+        <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${s.scores?.grammatical_range}</div><div class="score-lbl">Grammar</div></div>
+      </div>
+    </div>`).join('');
+}
+
+// INIT
+async function init(){ await seedWords(); renderWords(); renderTopics(); }
+init();
+</script>
+</body>
+</html>
