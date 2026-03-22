@@ -126,6 +126,49 @@ select { border-radius: 20px; cursor: pointer; }
 .smart-paste-aside { display:grid; gap: 12px; align-content: start; }
 .panel-intro { font-size: 13px; line-height: 1.75; color: var(--ink); }
 .panel-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.draft-review-shell { display:grid; gap: 14px; }
+.duplicate-strip {
+  display:grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(237,233,220,.92), rgba(245,241,232,.96));
+  position: sticky;
+  top: 84px;
+  z-index: 3;
+  backdrop-filter: blur(6px);
+}
+.duplicate-strip-header { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+.duplicate-strip-copy { font-size: 12px; color: var(--muted); line-height: 1.6; max-width: 520px; }
+.duplicate-list { display:grid; gap: 8px; }
+.duplicate-item {
+  display:grid;
+  grid-template-columns: minmax(0, 1.1fr) auto;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(212,207,194,.85);
+  border-radius: 12px;
+  background: rgba(255,255,255,.78);
+}
+.duplicate-main { min-width: 0; }
+.duplicate-topline { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+.duplicate-word { font-family: var(--serif); font-size: 1rem; font-weight: 500; color: var(--ink); }
+.duplicate-summary { font-size: 12px; color: var(--ink); line-height: 1.55; margin-top: 5px; }
+.duplicate-meta { display:flex; gap:6px; flex-wrap:wrap; margin-top: 7px; }
+.duplicate-side { display:grid; gap:6px; justify-items:end; align-content:start; text-align:right; }
+.duplicate-audio { font-size: 11px; color: var(--muted); }
+.duplicate-audio.ready { color: var(--accent2); }
+.draft-card { margin-top: 14px; }
+.draft-card-header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom: 12px; }
+.draft-card-title { display:grid; gap: 2px; }
+.draft-card-kicker { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 500; }
+.draft-editor-grid { display:grid; grid-template-columns: minmax(220px, .8fr) minmax(0, 1.2fr); gap: 14px; }
+.draft-editor-compact,
+.draft-editor-long { display:grid; gap: 10px; align-content:start; }
+.draft-editor-compact textarea,
+.draft-editor-long textarea { min-height: 96px; }
+.draft-editor-long .notes-field textarea { min-height: 124px; }
 
 /* modal */
 .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(26,24,20,.45); z-index: 200; align-items: center; justify-content: center; }
@@ -185,7 +228,8 @@ select { border-radius: 20px; cursor: pointer; }
 @media(max-width:620px) {
   nav { padding: 1rem; flex-wrap: wrap; gap: 8px; }
   .section { padding: 1.5rem 1rem; }
-  .word-grid, .listen-grid, .topic-grid, .score-grid, .draft-grid, .entry-layout, .entry-fields, .smart-paste-grid { grid-template-columns: 1fr; }
+  .word-grid, .listen-grid, .topic-grid, .score-grid, .draft-grid, .entry-layout, .entry-fields, .smart-paste-grid, .draft-editor-grid, .duplicate-item { grid-template-columns: 1fr; }
+  .duplicate-side { justify-items:start; text-align:left; }
 }
 </style>
 </head>
@@ -347,15 +391,21 @@ select { border-radius: 20px; cursor: pointer; }
       </div>
     </div>
 
-    <div class="card" id="duplicate-review-card" style="display:none">
-      <div class="card-label">Possible duplicates / related entries</div>
-      <div id="duplicate-candidate-list"></div>
-    </div>
-
     <div class="card" id="draft-review-card" style="display:none">
       <div class="card-label">Draft review</div>
-      <div class="draft-meta" id="draft-meta"></div>
-      <div id="draft-review-list"></div>
+      <div class="draft-review-shell">
+        <div class="draft-meta" id="draft-meta"></div>
+        <div class="duplicate-strip" id="duplicate-review-card" style="display:none">
+          <div class="duplicate-strip-header">
+            <div>
+              <div class="card-label" style="margin-bottom:6px">Possible duplicates / related entries</div>
+              <div class="duplicate-strip-copy">Review existing entries before you confirm this draft set. Related matches stay visible while you work through the cards.</div>
+            </div>
+          </div>
+          <div class="duplicate-list" id="duplicate-candidate-list"></div>
+        </div>
+        <div id="draft-review-list"></div>
+      </div>
       <div class="inline-actions" style="margin-top:18px">
         <button class="btn btn-primary" onclick="confirmSelectedDrafts()" id="draft-confirm-btn">Confirm selected</button>
         <button class="btn btn-outline" onclick="discardDraftGroup()">Discard group</button>
@@ -799,18 +849,24 @@ function renderDuplicateCandidates(candidates=[]){
 
   wrap.style.display='block';
   list.innerHTML=candidates.map(candidate=>`
-    <div class="card" style="margin-bottom:10px;background:var(--cream)">
-      <div class="card-label">${candidate.match_type==='duplicate'?'Possible duplicate':'Related entry'}</div>
-      <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
-        <div>
-          <div class="word-en" style="font-size:1.4rem">${candidate.word}</div>
-          <div class="word-pos">${candidate.part_of_speech||'POS pending'}</div>
-          <div class="word-hint">${candidate.chinese_meaning||''}</div>
-          <div style="font-size:13px;line-height:1.7;color:var(--ink)">${candidate.english_definition||''}</div>
+    <div class="duplicate-item">
+      <div class="duplicate-main">
+        <div class="duplicate-topline">
+          <span class="duplicate-word">${candidate.word}</span>
+          <span class="word-pos" style="margin:0">${candidate.part_of_speech||'POS pending'}</span>
+          <span class="mini-chip">${candidate.match_type==='duplicate'?'Possible duplicate':'Related entry'}</span>
         </div>
-        <div style="font-size:12px;color:var(--muted);text-align:right">
-          <div>${candidate.pronunciation?.audio_url?'Audio ready':'No audio yet'}</div>
-          <div style="margin-top:6px">${(candidate.tags||[]).join(', ')||'No tags'}</div>
+        <div class="duplicate-summary">${candidate.english_definition||candidate.chinese_meaning||'No definition yet.'}</div>
+        <div class="duplicate-meta">
+          ${candidate.chinese_meaning?`<span class="mini-chip">${candidate.chinese_meaning}</span>`:''}
+          ${(candidate.tags||[]).map(tag=>`<span class="mini-chip">${tag}</span>`).join('')}
+        </div>
+      </div>
+      <div class="duplicate-side">
+        <div class="duplicate-audio ${(candidate.pronunciation?.audio_url || candidate.pronunciation?.phonetic_text)?'ready':''}">
+          ${(candidate.pronunciation?.audio_url || candidate.pronunciation?.phonetic_text)
+            ? `Pronunciation${candidate.pronunciation?.phonetic_text?` · ${candidate.pronunciation.phonetic_text}`:''}`
+            : 'Pronunciation pending'}
         </div>
       </div>
     </div>
@@ -833,14 +889,14 @@ function renderDraftGroup(group){
     <span class="mini-chip">${selectedDraftIds.length} selected</span>
   `;
   renderDuplicateCandidates(group.duplicate_candidates||[]);
-  list.innerHTML=group.cards.map(card=>{
+  list.innerHTML=group.cards.map((card, index)=>{
     const selected=selectedDraftIds.includes(card.id);
     const tags=Array.isArray(card.tags)?card.tags:[];
     return `
-      <div class="card" style="margin-top:14px;${selected?'':'opacity:.72'}">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px">
-          <div>
-            <div class="card-label">Draft #${card.id}</div>
+      <div class="card draft-card" style="${selected?'':'opacity:.72'}">
+        <div class="draft-card-header">
+          <div class="draft-card-title">
+            <div class="draft-card-kicker">Draft card ${index + 1}</div>
             <div class="word-pos">${card.part_of_speech||group.part_of_speech||''}</div>
           </div>
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)">
@@ -848,8 +904,8 @@ function renderDraftGroup(group){
             Include in confirm
           </label>
         </div>
-        <div class="draft-grid">
-          <div class="draft-stack">
+        <div class="draft-editor-grid">
+          <div class="draft-editor-compact">
             <div>
               <label class="form-label">Word</label>
               <input type="text" value="${card.word||''}" oninput="updateDraftCardField(${card.id}, 'word', this.value.trim())">
@@ -859,38 +915,16 @@ function renderDraftGroup(group){
               <input type="text" value="${card.part_of_speech||''}" oninput="updateDraftCardField(${card.id}, 'part_of_speech', this.value.trim())">
             </div>
             <div>
-              <label class="form-label">IELTS usage</label>
-              <textarea style="min-height:90px" oninput="updateDraftCardField(${card.id}, 'ielts_usage', this.value)">${card.ielts_usage||''}</textarea>
+              <label class="form-label">Register</label>
+              <input type="text" value="${card.register||''}" oninput="updateDraftCardField(${card.id}, 'register', this.value.trim())">
             </div>
             <div>
               <label class="form-label">Chinese meaning</label>
               <input type="text" value="${card.chinese_meaning||''}" oninput="updateDraftCardField(${card.id}, 'chinese_meaning', this.value.trim())">
             </div>
             <div>
-              <label class="form-label">English definition</label>
-              <textarea style="min-height:90px" oninput="updateDraftCardField(${card.id}, 'english_definition', this.value)">${card.english_definition||''}</textarea>
-            </div>
-            <div>
-              <label class="form-label">Example sentence</label>
-              <textarea style="min-height:90px" oninput="updateDraftCardField(${card.id}, 'example_sentence', this.value)">${card.example_sentence||''}</textarea>
-            </div>
-          </div>
-          <div class="draft-stack">
-            <div>
-              <label class="form-label">Register</label>
-              <input type="text" value="${card.register||''}" oninput="updateDraftCardField(${card.id}, 'register', this.value.trim())">
-            </div>
-            <div>
-              <label class="form-label">Collocations</label>
-              <textarea style="min-height:90px" oninput="updateDraftCardField(${card.id}, 'collocations', splitList(this.value))">${(card.collocations||[]).join(', ')}</textarea>
-            </div>
-            <div>
               <label class="form-label">Synonyms</label>
-              <textarea style="min-height:90px" oninput="updateDraftCardField(${card.id}, 'synonyms', splitList(this.value))">${(card.synonyms||[]).join(', ')}</textarea>
-            </div>
-            <div>
-              <label class="form-label">Notes</label>
-              <textarea style="min-height:120px" oninput="updateDraftCardField(${card.id}, 'notes', this.value)">${card.notes||''}</textarea>
+              <textarea oninput="updateDraftCardField(${card.id}, 'synonyms', splitList(this.value))">${(card.synonyms||[]).join(', ')}</textarea>
             </div>
             <div>
               <label class="form-label">Tags</label>
@@ -902,6 +936,28 @@ function renderDraftGroup(group){
             </div>
             <div class="inline-actions">
               <button class="btn btn-outline" onclick="discardDraftCard(${card.id})">Discard card</button>
+            </div>
+          </div>
+          <div class="draft-editor-long">
+            <div>
+              <label class="form-label">IELTS usage</label>
+              <textarea oninput="updateDraftCardField(${card.id}, 'ielts_usage', this.value)">${card.ielts_usage||''}</textarea>
+            </div>
+            <div>
+              <label class="form-label">English definition</label>
+              <textarea oninput="updateDraftCardField(${card.id}, 'english_definition', this.value)">${card.english_definition||''}</textarea>
+            </div>
+            <div>
+              <label class="form-label">Example sentence</label>
+              <textarea oninput="updateDraftCardField(${card.id}, 'example_sentence', this.value)">${card.example_sentence||''}</textarea>
+            </div>
+            <div>
+              <label class="form-label">Collocations</label>
+              <textarea oninput="updateDraftCardField(${card.id}, 'collocations', splitList(this.value))">${(card.collocations||[]).join(', ')}</textarea>
+            </div>
+            <div class="notes-field">
+              <label class="form-label">Notes</label>
+              <textarea oninput="updateDraftCardField(${card.id}, 'notes', this.value)">${card.notes||''}</textarea>
             </div>
           </div>
         </div>
