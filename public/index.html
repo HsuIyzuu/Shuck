@@ -102,6 +102,30 @@ select { border-radius: 20px; cursor: pointer; }
 .status-note { font-size:12px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
 .draft-meta { display:flex; gap:8px; flex-wrap:wrap; margin-top: 10px; }
 .mini-chip { font-size:10px; padding:3px 9px; border-radius: 999px; background: var(--cream); color: var(--muted); font-weight:500; }
+.vocab-title { margin-bottom: 1.1rem; }
+.entry-layout { display:grid; grid-template-columns: 1.15fr .85fr; gap: 12px; align-items: start; }
+.entry-fields { display:grid; grid-template-columns: minmax(0, 1.2fr) minmax(220px, .8fr); gap: 10px; align-items: end; }
+.entry-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top: 10px; }
+.entry-copy { font-size: 13px; line-height: 1.8; color: var(--ink); margin-bottom: 4px; }
+.entry-status { margin-top: 10px; }
+.vocab-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 42px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 22px) calc(50% - 2px),
+    calc(100% - 16px) calc(50% - 2px);
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+}
+.smart-paste-grid { display:grid; grid-template-columns: minmax(240px, .75fr) minmax(0, 1.25fr); gap: 14px; align-items: start; }
+.smart-paste-aside { display:grid; gap: 12px; align-content: start; }
+.panel-intro { font-size: 13px; line-height: 1.75; color: var(--ink); }
+.panel-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 
 /* modal */
 .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(26,24,20,.45); z-index: 200; align-items: center; justify-content: center; }
@@ -161,7 +185,7 @@ select { border-radius: 20px; cursor: pointer; }
 @media(max-width:620px) {
   nav { padding: 1rem; flex-wrap: wrap; gap: 8px; }
   .section { padding: 1.5rem 1rem; }
-  .word-grid, .listen-grid, .topic-grid, .score-grid, .draft-grid { grid-template-columns: 1fr; }
+  .word-grid, .listen-grid, .topic-grid, .score-grid, .draft-grid, .entry-layout, .entry-fields, .smart-paste-grid { grid-template-columns: 1fr; }
 }
 </style>
 </head>
@@ -205,8 +229,7 @@ select { border-radius: 20px; cursor: pointer; }
 
 <!-- VOCABULARY -->
 <div class="section active" id="sec-vocab">
-  <div class="section-title">Your <em>vocabulary</em></div>
-  <div class="section-sub">Route one word at a time through Input, review one or more draft cards, then confirm them into Lexicon without leaving the Shuck style.</div>
+  <div class="section-title vocab-title">Build Your <em>Vocabulary</em></div>
   <div class="subtabs">
     <button class="subtab active" onclick="switchVocabView('input',this)">Input</button>
     <button class="subtab" onclick="switchVocabView('lexicon',this)">Lexicon</button>
@@ -215,55 +238,55 @@ select { border-radius: 20px; cursor: pointer; }
   <div id="vocab-input-view">
     <div class="card">
       <div class="card-label">Entry bar</div>
-      <div class="draft-grid">
-        <div class="draft-stack">
-          <div>
-            <label class="form-label">Word</label>
-            <input type="text" id="entry-word" placeholder="e.g. bank">
-          </div>
-          <div>
-            <label class="form-label">Part of speech</label>
-            <select id="entry-pos">
-              <option value="">Choose one</option>
-              <option value="noun">Noun</option>
-              <option value="verb">Verb</option>
-              <option value="adjective">Adjective</option>
-              <option value="adverb">Adverb</option>
-              <option value="preposition">Preposition</option>
-              <option value="phrase">Phrase</option>
-              <option value="unknown/unsure">Unknown / unsure</option>
-            </select>
-          </div>
-        </div>
-        <div class="draft-stack">
-          <div class="card" style="margin-bottom:0;background:var(--cream)">
-            <div class="card-label">Workflow</div>
-            <div style="font-size:13px;line-height:1.8;color:var(--ink)">
-              Choose how to build the draft set for this word. Smart Paste expects controlled JSON. Manual Add builds the same draft structure directly.
+      <div class="entry-layout">
+        <div>
+          <div class="entry-fields">
+            <div>
+              <label class="form-label">Word</label>
+              <input type="text" id="entry-word" placeholder="e.g. bank">
             </div>
-            <div class="status-note" id="draft-status">No active draft group yet.</div>
+            <div>
+              <label class="form-label">Part of speech</label>
+              <select id="entry-pos" class="vocab-select">
+                <option value="">Choose one</option>
+                <option value="noun">Noun</option>
+                <option value="verb">Verb</option>
+                <option value="adjective">Adjective</option>
+                <option value="adverb">Adverb</option>
+                <option value="preposition">Preposition</option>
+                <option value="phrase">Phrase</option>
+                <option value="unknown/unsure">Unknown / unsure</option>
+              </select>
+            </div>
           </div>
-          <div class="inline-actions">
+          <div class="entry-actions">
             <button class="btn btn-primary" onclick="openSmartPaste()" id="smart-paste-btn">Smart Paste</button>
             <button class="btn btn-outline" onclick="openManualAdd()" id="manual-add-btn">Manual Add</button>
             <button class="btn btn-outline" onclick="resetDraftComposer()">Clear</button>
           </div>
+        </div>
+        <div class="card" style="margin-bottom:0;background:var(--cream)">
+          <div class="card-label">Workflow</div>
+          <div class="entry-copy">
+            Route one word at a time, review one or more draft cards, then confirm them into Lexicon.
+          </div>
+          <div class="status-note entry-status" id="draft-status">No active draft group yet.</div>
         </div>
       </div>
     </div>
 
     <div class="card" id="smart-paste-panel" style="display:none">
       <div class="card-label">Smart Paste</div>
-      <div class="draft-grid">
-        <div class="draft-stack">
+      <div class="smart-paste-grid">
+        <div class="smart-paste-aside">
           <div class="card" style="margin-bottom:0;background:var(--cream)">
             <div class="card-label">Prompt template</div>
-            <div style="font-size:13px;line-height:1.8;color:var(--ink)">
+            <div class="panel-intro">
               Copy the external AI prompt, run it outside Shuck with the current word and POS, then paste the returned JSON here.
             </div>
-            <div class="inline-actions" style="margin-top:12px">
-              <button class="btn btn-outline" onclick="copySmartPastePrompt()" id="smart-paste-copy-btn">Copy prompt</button>
-            </div>
+          </div>
+          <div class="panel-actions">
+            <button class="btn btn-outline" onclick="copySmartPastePrompt()" id="smart-paste-copy-btn">Copy prompt</button>
           </div>
         </div>
         <div class="draft-stack">
@@ -271,8 +294,9 @@ select { border-radius: 20px; cursor: pointer; }
             <label class="form-label">Structured JSON</label>
             <textarea id="smart-paste-input" style="min-height:180px" placeholder='{"word":"bank","part_of_speech":"noun","entries":[...]}'></textarea>
           </div>
-          <div class="inline-actions">
+          <div class="panel-actions">
             <button class="btn btn-primary" onclick="generateFromSmartPaste()" id="smart-paste-generate-btn">Parse to drafts</button>
+            <button class="btn btn-outline" onclick="clearSmartPasteInput()">Clear</button>
           </div>
         </div>
       </div>
@@ -709,6 +733,12 @@ function openSmartPaste(){
   document.getElementById('smart-paste-panel').style.display='block';
   document.getElementById('manual-add-panel').style.display='none';
   setDraftStatus(`Smart Paste ready for "${getEntryWord()}".`);
+}
+
+function clearSmartPasteInput(){
+  const input=document.getElementById('smart-paste-input');
+  if(input) input.value='';
+  setDraftStatus('Structured JSON cleared.');
 }
 
 async function copySmartPastePrompt(){
