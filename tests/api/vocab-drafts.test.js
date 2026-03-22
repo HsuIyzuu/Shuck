@@ -140,6 +140,11 @@ test('POST /api/vocab/drafts/generate enforces required POS but allows unknown/u
       method: 'POST',
       body: JSON.stringify({
         word: 'bank',
+        mode: 'manual_add',
+        manual_entry: {
+          english_definition: 'Fallback draft.',
+          chinese_meaning: '占位释义',
+        },
       }),
     });
 

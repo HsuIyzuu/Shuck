@@ -8,6 +8,7 @@ const express = require('express');
 const Database = require('better-sqlite3');
 const cors = require('cors');
 const path = require('path');
+const { randomUUID } = require('node:crypto');
 
 const PORT = 3000;
 const DEFAULT_DB_PATH = path.join(__dirname, 'shuck.db');
@@ -103,6 +104,7 @@ function serializeDraft(row) {
 
   return {
     id: row.id,
+    entry_group_id: row.entry_group_id || null,
     word: row.word,
     context: row.context || '',
     ...payload,
@@ -120,6 +122,47 @@ function pickDraftFields(payload = {}) {
       .filter((field) => payload[field] !== undefined)
       .map((field) => [field, payload[field]])
   );
+}
+
+function normalizeDraftCard(input = {}, fallback = {}) {
+  const payload = {
+    ...pickDraftFields({
+      ...fallback,
+      ...input,
+    }),
+  };
+
+  return {
+    ...payload,
+    collocations: Array.isArray(payload.collocations) ? payload.collocations : [],
+    synonyms: Array.isArray(payload.synonyms) ? payload.synonyms : [],
+  };
+}
+
+function validateSmartPastePayload(payload, entryWord) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return 'Smart Paste payload must be a JSON object.';
+  }
+
+  if (String(payload.word || '').trim() !== entryWord) {
+    return 'Smart Paste payload word must match the entry bar word.';
+  }
+
+  if (!Array.isArray(payload.entries) || payload.entries.length === 0) {
+    return 'Smart Paste payload entries must be a non-empty array.';
+  }
+
+  return null;
+}
+
+function buildGroupedDraftResponse(entryGroupId, word, partOfSpeech, cards, duplicateCandidates = []) {
+  return {
+    entry_group_id: entryGroupId,
+    word,
+    part_of_speech: partOfSpeech,
+    cards,
+    duplicate_candidates: duplicateCandidates,
+  };
 }
 
 async function createOpenAIResponse({ input, instructions, maxOutputTokens = 1000 }) {
@@ -286,30 +329,89 @@ function createApp(options = {}) {
   // ============================================================
 
   app.post('/api/vocab/drafts/generate', async (req, res) => {
-    const { word, context = '' } = req.body;
+    const {
+      word,
+      context = '',
+      mode = 'generate',
+      part_of_speech,
+      smart_paste_payload,
+      manual_entry,
+    } = req.body;
     if (!word || !String(word).trim()) return err(res, 'word is required');
 
+    const normalizedWord = String(word).trim();
+    const normalizedContext = String(context || '').trim();
+    const normalizedPos = String(part_of_speech || '').trim();
+
+    if ((mode === 'smart_paste' || mode === 'manual_add') && !normalizedPos) {
+      return err(res, 'part_of_speech is required');
+    }
+
     try {
-      const draft = await generateVocabularyDraft({
-        word: String(word).trim(),
-        context: String(context || '').trim(),
+      let cardsToPersist = [];
+
+      if (mode === 'smart_paste') {
+        const smartPasteError = validateSmartPastePayload(smart_paste_payload, normalizedWord);
+        if (smartPasteError) return err(res, smartPasteError);
+
+        cardsToPersist = smart_paste_payload.entries.map((entry) =>
+          normalizeDraftCard(entry, {
+            word: normalizedWord,
+            context: normalizedContext,
+            part_of_speech: entry.part_of_speech || normalizedPos,
+          })
+        );
+      } else if (mode === 'manual_add') {
+        if (!manual_entry || typeof manual_entry !== 'object' || Array.isArray(manual_entry)) {
+          return err(res, 'Manual Add payload is required.');
+        }
+
+        cardsToPersist = [
+          normalizeDraftCard(manual_entry, {
+            word: normalizedWord,
+            context: normalizedContext,
+            part_of_speech: manual_entry.part_of_speech || normalizedPos,
+          }),
+        ];
+      } else {
+        const generatedDraft = await generateVocabularyDraft({
+          word: normalizedWord,
+          context: normalizedContext,
+        });
+
+        const generatedCards = Array.isArray(generatedDraft) ? generatedDraft : [generatedDraft];
+        cardsToPersist = generatedCards.map((draft) =>
+          normalizeDraftCard(draft, {
+            word: normalizedWord,
+            context: normalizedContext,
+            part_of_speech: draft.part_of_speech || normalizedPos,
+          })
+        );
+      }
+
+      const entryGroupId = randomUUID();
+      const insertDraft = db.prepare(
+        `INSERT INTO vocab_drafts (entry_group_id, word, context, draft_payload, status)
+         VALUES (?, ?, ?, ?, 'pending')`
+      );
+
+      const rows = cardsToPersist.map((payload) => {
+        const info = insertDraft.run(
+          entryGroupId,
+          payload.word || normalizedWord,
+          payload.context || normalizedContext,
+          JSON.stringify(payload)
+        );
+        return db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(info.lastInsertRowid);
       });
 
-      const payload = {
-        ...pickDraftFields(draft),
-        word: String(word).trim(),
-        context: String(context || '').trim(),
-        collocations: Array.isArray(draft.collocations) ? draft.collocations : [],
-        synonyms: Array.isArray(draft.synonyms) ? draft.synonyms : [],
-      };
+      const cards = rows.map(serializeDraft);
+      if (mode === 'generate' && cards.length === 1) {
+        ok(res, cards[0]);
+        return;
+      }
 
-      const info = db.prepare(
-        `INSERT INTO vocab_drafts (word, context, draft_payload, status)
-         VALUES (?, ?, ?, 'pending')`
-      ).run(payload.word, payload.context, JSON.stringify(payload));
-
-      const row = db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(info.lastInsertRowid);
-      ok(res, serializeDraft(row));
+      ok(res, buildGroupedDraftResponse(entryGroupId, normalizedWord, normalizedPos, cards));
     } catch (error) {
       err(res, `Draft generation failed: ${error.message}`, 500);
     }
