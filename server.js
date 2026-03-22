@@ -24,7 +24,11 @@ const WORD_RICH_COLUMNS = [
   ['synonyms', 'TEXT'],
   ['notes', 'TEXT'],
   ['source', 'TEXT'],
+  ['pronunciation_id', 'INTEGER'],
   ['updated_at', 'TEXT'],
+];
+const VOCAB_DRAFT_SCHEMA_COLUMNS = [
+  ['entry_group_id', 'TEXT'],
 ];
 const VOCAB_DRAFT_FIELDS = [
   'word',
@@ -62,6 +66,15 @@ function ensureColumns(db, tableName, columns) {
 
 function serializeWord(row) {
   const tags = Array.isArray(row.tags) ? row.tags : safeJsonParse(row.tags, []);
+  const pronunciation =
+    row.audio_url || row.phonetic_text || row.pronunciation_audio_url || row.pronunciation_phonetic_text
+      ? {
+          id: row.pronunciation_id ?? row.pronunciation_asset_id ?? null,
+          part_of_speech: row.pronunciation_part_of_speech || '',
+          phonetic_text: row.phonetic_text || row.pronunciation_phonetic_text || '',
+          audio_url: row.audio_url || row.pronunciation_audio_url || '',
+        }
+      : null;
 
   return {
     ...row,
@@ -79,6 +92,7 @@ function serializeWord(row) {
     synonyms: safeJsonParse(row.synonyms, []),
     notes: row.notes || '',
     source: row.source || '',
+    pronunciation,
     tags,
     updated_at: row.updated_at || row.added || null,
   };
@@ -225,6 +239,15 @@ function createApp(options = {}) {
       updated_at   TEXT DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS pronunciations (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      word         TEXT NOT NULL,
+      part_of_speech TEXT DEFAULT '',
+      phonetic_text TEXT DEFAULT '',
+      audio_url    TEXT NOT NULL UNIQUE,
+      created_at   TEXT DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS expressions (
       id        INTEGER PRIMARY KEY AUTOINCREMENT,
       phrase    TEXT NOT NULL,
@@ -252,6 +275,7 @@ function createApp(options = {}) {
     );
   `);
   ensureColumns(db, 'words', WORD_RICH_COLUMNS);
+  ensureColumns(db, 'vocab_drafts', VOCAB_DRAFT_SCHEMA_COLUMNS);
 
   // ── Helper ───────────────────────────────────────────────────
   const ok  = (res, data) => res.json({ ok: true, data });

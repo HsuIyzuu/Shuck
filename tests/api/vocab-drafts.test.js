@@ -194,6 +194,95 @@ test('POST /api/vocab/drafts/generate rejects malformed Smart Paste payloads', a
   }
 });
 
+test('grouped draft cards share one entry_group_id', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async () => smartPasteFixture.entries,
+  });
+
+  try {
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: smartPasteFixture,
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(typeof body.data.entry_group_id, 'string');
+    assert.equal(body.data.entry_group_id.length > 0, true);
+    assert.equal(body.data.cards.length, 2);
+    assert.ok(body.data.cards.every((card) => card.entry_group_id === body.data.entry_group_id));
+  } finally {
+    await close();
+  }
+});
+
+test('grouped confirmation reuses pronunciation data across same-word entries', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async () => smartPasteFixture.entries,
+  });
+
+  try {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: smartPasteFixture,
+      }),
+    });
+
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/confirm', {
+      method: 'POST',
+      body: JSON.stringify({
+        draft_ids: generated.data.cards.map((card) => card.id),
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.words.length, 2);
+    assert.equal(body.data.words[0].pronunciation.id, body.data.words[1].pronunciation.id);
+    assert.equal(body.data.words[0].pronunciation.audio_url, body.data.words[1].pronunciation.audio_url);
+  } finally {
+    await close();
+  }
+});
+
+test('GET /api/words returns a null pronunciation for legacy rows without audio data', async () => {
+  const { baseUrl, close } = await createTestServer();
+
+  try {
+    const legacyWord = {
+      word: 'legacy-audio',
+      pos: 'noun',
+      hint: 'old schema hint',
+      def: 'A legacy definition.',
+      ex: 'This is a legacy example.',
+      tags: ['memory'],
+    };
+
+    const { response: createResponse } = await requestJson(baseUrl, '/api/words', {
+      method: 'POST',
+      body: JSON.stringify(legacyWord),
+    });
+    assert.equal(createResponse.status, 200);
+
+    const { response, body } = await requestJson(baseUrl, '/api/words');
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.length, 1);
+    assert.equal(body.data[0].pronunciation, null);
+  } finally {
+    await close();
+  }
+});
+
 test('confirming a draft creates a word entry with IELTS fields', async () => {
   const { baseUrl, close } = await createTestServer({
     generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
