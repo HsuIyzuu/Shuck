@@ -726,3 +726,57 @@ Interpretation:
 - The revised frontend shell is being served by the local app
 - The revised backend API is reachable from the same running app
 - Request tests and minimal live smoke checks now both pass in the isolated worktree
+
+### 2026-03-23 - Vocabulary frontend refinement executed
+
+Task:
+
+- Apply the approved Vocabulary `Input` refinement pass for entry layout, Smart Paste ergonomics, duplicate presentation, and draft-review density
+
+Files changed:
+
+- `public/index.html`
+- `server.js`
+- `tests/api/vocab-drafts.test.js`
+
+What was implemented:
+
+- Confirmed grouped draft records are now physically deleted after successful grouped confirmation
+- Added request coverage proving grouped confirm both saves words and removes the consumed draft rows
+- Updated the Vocabulary header to `Build Your Vocabulary`
+- Removed the old standalone vocabulary subtitle under the main title
+- Moved the workflow sentence into the `Entry bar`
+- Re-laid out `word` and required POS controls with a tighter top row
+- Moved `Smart Paste`, `Manual Add`, and `Clear` into one action row below POS
+- Adjusted the POS dropdown arrow treatment to sit farther from the right edge and read as vertically centered
+- Added `Structured JSON` clear behavior in the Smart Paste panel
+- Rebuilt `Possible duplicates / related entries` as a compact sticky strip inside `Draft review`
+- Rebuilt draft cards into a compact-field column plus long-field column layout
+- Replaced database-ID-oriented draft labels with user-facing `Draft card N`
+
+Bug found during live smoke verification:
+
+- `GET /api/words` and duplicate-candidate generation returned rows with `pronunciation_id` but `pronunciation: null`
+- Root cause: those code paths selected from `words` without joining `pronunciations`, so `serializeWord()` had no pronunciation payload to expose
+
+Bug fix implemented:
+
+- Added request-level regression coverage for:
+  - `GET /api/words` returning pronunciation objects for confirmed rows with pronunciation assets
+  - duplicate candidates carrying pronunciation details when assets exist
+- Updated word-list and duplicate-candidate queries to join `pronunciations` before serialization
+
+Verification:
+
+- Ran targeted Node 20 tests for grouped confirm deletion behavior
+- Ran targeted Node 20 tests for pronunciation serialization regressions
+- Ran full `npm test` under Node 20
+- Result: `21 passed, 0 failed`
+- Restarted the local app on `http://localhost:3000`
+- Verified the served HTML includes:
+  - `Build Your Vocabulary`
+  - `Route one word at a time, review one or more draft cards, then confirm them into Lexicon.`
+  - `Smart Paste`
+  - `Structured JSON`
+  - `Possible duplicates / related entries`
+- Verified live `GET /api/words` now returns populated `pronunciation` objects for entries that have pronunciation assets
