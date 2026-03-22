@@ -24,6 +24,19 @@ const WORD_RICH_COLUMNS = [
   ['source', 'TEXT'],
   ['updated_at', 'TEXT'],
 ];
+const VOCAB_DRAFT_FIELDS = [
+  'word',
+  'context',
+  'part_of_speech',
+  'ielts_usage',
+  'register',
+  'chinese_meaning',
+  'english_definition',
+  'example_sentence',
+  'collocations',
+  'synonyms',
+  'notes',
+];
 
 function safeJsonParse(value, fallback) {
   try {
@@ -69,8 +82,98 @@ function serializeWord(row) {
   };
 }
 
+function serializeDraft(row) {
+  const payload = safeJsonParse(row.draft_payload, {});
+
+  return {
+    id: row.id,
+    word: row.word,
+    context: row.context || '',
+    ...payload,
+    collocations: safeJsonParse(JSON.stringify(payload.collocations || []), []),
+    synonyms: safeJsonParse(JSON.stringify(payload.synonyms || []), []),
+    status: row.status,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function pickDraftFields(payload = {}) {
+  return Object.fromEntries(
+    VOCAB_DRAFT_FIELDS
+      .filter((field) => payload[field] !== undefined)
+      .map((field) => [field, payload[field]])
+  );
+}
+
+async function generateVocabularyDraftWithAnthropic({ word, context = '' }) {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    throw new Error('ANTHROPIC_API_KEY not set in environment');
+  }
+
+  const system = [
+    'You generate concise IELTS vocabulary entry drafts.',
+    'Return valid JSON only.',
+    'Do not wrap the response in markdown.',
+  ].join(' ');
+
+  const prompt = {
+    word,
+    context,
+    format: {
+      word: 'string',
+      context: 'string',
+      part_of_speech: 'string',
+      ielts_usage: 'string',
+      register: 'string',
+      chinese_meaning: 'string',
+      english_definition: 'string',
+      example_sentence: 'string',
+      collocations: ['string'],
+      synonyms: ['string'],
+      notes: 'string',
+    },
+  };
+
+  const response = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 1000,
+      system,
+      messages: [
+        {
+          role: 'user',
+          content: JSON.stringify(prompt),
+        },
+      ],
+    }),
+  });
+
+  const data = await response.json();
+  const rawText = (data.content || []).map((block) => block.text || '').join('').trim();
+  const parsed = JSON.parse(rawText.replace(/```json|```/g, '').trim());
+
+  return {
+    word,
+    context,
+    ...pickDraftFields(parsed),
+    collocations: Array.isArray(parsed.collocations) ? parsed.collocations : [],
+    synonyms: Array.isArray(parsed.synonyms) ? parsed.synonyms : [],
+  };
+}
+
 function createApp(options = {}) {
-  const { dbPath = DEFAULT_DB_PATH } = options;
+  const {
+    dbPath = DEFAULT_DB_PATH,
+    generateVocabularyDraft = generateVocabularyDraftWithAnthropic,
+  } = options;
   const app = express();
 
   // ── Middleware ───────────────────────────────────────────────
@@ -140,6 +243,76 @@ function createApp(options = {}) {
   // ── Helper ───────────────────────────────────────────────────
   const ok  = (res, data) => res.json({ ok: true, data });
   const err = (res, msg, status = 400) => res.status(status).json({ ok: false, error: msg });
+
+  // ============================================================
+  // VOCABULARY DRAFTS
+  // ============================================================
+
+  app.post('/api/vocab/drafts/generate', async (req, res) => {
+    const { word, context = '' } = req.body;
+    if (!word || !String(word).trim()) return err(res, 'word is required');
+
+    try {
+      const draft = await generateVocabularyDraft({
+        word: String(word).trim(),
+        context: String(context || '').trim(),
+      });
+
+      const payload = {
+        ...pickDraftFields(draft),
+        word: String(word).trim(),
+        context: String(context || '').trim(),
+        collocations: Array.isArray(draft.collocations) ? draft.collocations : [],
+        synonyms: Array.isArray(draft.synonyms) ? draft.synonyms : [],
+      };
+
+      const info = db.prepare(
+        `INSERT INTO vocab_drafts (word, context, draft_payload, status)
+         VALUES (?, ?, ?, 'pending')`
+      ).run(payload.word, payload.context, JSON.stringify(payload));
+
+      const row = db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(info.lastInsertRowid);
+      ok(res, serializeDraft(row));
+    } catch (error) {
+      err(res, `Draft generation failed: ${error.message}`, 500);
+    }
+  });
+
+  app.put('/api/vocab/drafts/:id', (req, res) => {
+    const existing = db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(req.params.id);
+    if (!existing) return err(res, 'Draft not found', 404);
+
+    const currentPayload = safeJsonParse(existing.draft_payload, {});
+    const nextPayload = {
+      ...currentPayload,
+      ...pickDraftFields(req.body),
+      collocations: req.body.collocations !== undefined
+        ? req.body.collocations
+        : (currentPayload.collocations || []),
+      synonyms: req.body.synonyms !== undefined
+        ? req.body.synonyms
+        : (currentPayload.synonyms || []),
+    };
+
+    db.prepare(
+      `UPDATE vocab_drafts
+       SET word = ?, context = ?, draft_payload = ?, updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(
+      nextPayload.word || existing.word,
+      nextPayload.context || existing.context,
+      JSON.stringify(nextPayload),
+      req.params.id
+    );
+
+    ok(res, serializeDraft(db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(req.params.id)));
+  });
+
+  app.delete('/api/vocab/drafts/:id', (req, res) => {
+    const info = db.prepare('DELETE FROM vocab_drafts WHERE id = ?').run(req.params.id);
+    if (info.changes === 0) return err(res, 'Draft not found', 404);
+    ok(res, { deleted: Number(req.params.id) });
+  });
 
   // ============================================================
   // WORDS

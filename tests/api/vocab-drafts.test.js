@@ -2,6 +2,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createTestServer } = require('../helpers/test-server');
 
+function createMockDraft(word, context = '') {
+  return {
+    word,
+    context,
+    part_of_speech: 'verb',
+    ielts_usage: `Useful in IELTS when discussing how to ${word}.`,
+    register: 'formal',
+    chinese_meaning: `${word} 的中文释义`,
+    english_definition: `Definition for ${word}.`,
+    example_sentence: `Students should ${word} in formal writing.`,
+    collocations: [`${word} effectively`],
+    synonyms: [`improve ${word}`],
+    notes: `Mock draft for ${word}.`,
+  };
+}
+
 async function requestJson(baseUrl, pathname, options = {}) {
   const response = await fetch(`${baseUrl}${pathname}`, {
     ...options,
@@ -28,7 +44,9 @@ async function requestJson(baseUrl, pathname, options = {}) {
 }
 
 test('POST /api/vocab/drafts/generate returns a draft shell', async () => {
-  const { baseUrl, close } = await createTestServer();
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
+  });
 
   try {
     const response = await fetch(`${baseUrl}/api/vocab/drafts/generate`, {
@@ -49,16 +67,25 @@ test('POST /api/vocab/drafts/generate returns a draft shell', async () => {
     assert.equal(body.ok, true);
     assert.equal(typeof body.data.id, 'number');
     assert.equal(body.data.word, 'mitigate');
+    assert.equal(body.data.register, 'formal');
+    assert.deepEqual(body.data.collocations, ['mitigate effectively']);
   } finally {
     await close();
   }
 });
 
 test('confirming a draft creates a word entry with IELTS fields', async () => {
-  const { baseUrl, close } = await createTestServer();
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
+  });
 
   try {
-    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/1/confirm', {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({ word: 'coherent' }),
+    });
+
+    const { response, body } = await requestJson(baseUrl, `/api/vocab/drafts/${generated.data.id}/confirm`, {
       method: 'POST',
       body: JSON.stringify({ part_of_speech: 'adjective' }),
     });
@@ -66,6 +93,55 @@ test('confirming a draft creates a word entry with IELTS fields', async () => {
     assert.equal(response.status, 200);
     assert.equal(body.data.word, 'coherent');
     assert.ok(body.data.english_definition);
+  } finally {
+    await close();
+  }
+});
+
+test('PUT /api/vocab/drafts/:id updates editable draft fields', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
+  });
+
+  try {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({ word: 'mitigate' }),
+    });
+
+    const { response, body } = await requestJson(baseUrl, `/api/vocab/drafts/${generated.data.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        register: 'neutral',
+        notes: 'Updated note for tests.',
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.data.register, 'neutral');
+    assert.equal(body.data.notes, 'Updated note for tests.');
+  } finally {
+    await close();
+  }
+});
+
+test('DELETE /api/vocab/drafts/:id discards a saved draft', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
+  });
+
+  try {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({ word: 'discard' }),
+    });
+
+    const { response, body } = await requestJson(baseUrl, `/api/vocab/drafts/${generated.data.id}`, {
+      method: 'DELETE',
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.data.deleted, generated.data.id);
   } finally {
     await close();
   }

@@ -244,7 +244,43 @@ Current working tree after Task 2:
 - Modified: `tests/api/vocab-drafts.test.js`
 - Untracked docs still present under `docs/superpowers/plans/`
 
+### 2026-03-22 - Task 3 draft route implementation completed
+
+Task:
+
+- Task 3: implement draft generation, update, and discard routes
+
+Files changed:
+
+- `server.js`
+- `tests/api/vocab-drafts.test.js`
+- `tests/helpers/test-server.js`
+
+What was implemented:
+
+- Added injectable vocabulary draft generator support through `createApp()`
+- Added Anthropic-backed default draft generation helper with JSON-only response contract
+- Added `POST /api/vocab/drafts/generate`
+- Added `PUT /api/vocab/drafts/:id`
+- Added `DELETE /api/vocab/drafts/:id`
+- Added draft serialization helpers and draft field filtering
+- Extended tests to cover generate, update, and discard behaviors with a mock draft generator
+
+Verification:
+
+- Ran `npm test -- --test-name-pattern='draft shell|editable draft|discards a saved draft|confirming'` under Node 20
+- Result:
+  - `POST /api/vocab/drafts/generate returns a draft shell` passes
+  - `PUT /api/vocab/drafts/:id updates editable draft fields` passes
+  - `DELETE /api/vocab/drafts/:id discards a saved draft` passes
+  - `confirming a draft creates a word entry with IELTS fields` still fails with `404 !== 200`
+
+Interpretation:
+
+- Task 3 is complete
+- The remaining failure is exactly the next planned gap: Task 4 confirm route implementation
+
 ## Open Items
 
-- Commit Task 2 changes cleanly in git
-- Resume Task 3: implement draft generation, update, and discard routes
+- Commit Task 3 changes cleanly in git
+- Resume Task 4: implement draft confirmation and normalized confirmed-word responses

@@ -12,9 +12,9 @@ function createTempDbPath() {
   };
 }
 
-async function createTestServer() {
+async function createTestServer(options = {}) {
   const { dbPath, tempDir } = createTempDbPath();
-  const app = createApp({ dbPath });
+  const app = createApp({ dbPath, ...options });
   const server = http.createServer(app);
 
   await new Promise((resolve) => {
