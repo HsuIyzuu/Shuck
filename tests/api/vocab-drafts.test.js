@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createTestServer } = require('../helpers/test-server');
+const smartPasteFixture = require('../fixtures/smart-paste-sample.json');
 
 function createMockDraft(word, context = '') {
   return {
@@ -69,6 +70,128 @@ test('POST /api/vocab/drafts/generate returns a draft shell', async () => {
     assert.equal(body.data.word, 'mitigate');
     assert.equal(body.data.register, 'formal');
     assert.deepEqual(body.data.collocations, ['mitigate effectively']);
+  } finally {
+    await close();
+  }
+});
+
+test('POST /api/vocab/drafts/generate returns multiple draft cards for one word', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
+  });
+
+  try {
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: smartPasteFixture,
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.word, 'bank');
+    assert.ok(Array.isArray(body.data.cards));
+    assert.equal(body.data.cards.length, 2);
+    assert.equal(typeof body.data.entry_group_id, 'string');
+  } finally {
+    await close();
+  }
+});
+
+test('POST /api/vocab/drafts/generate supports manual add grouped response shape', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
+  });
+
+  try {
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'manual_add',
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.word, 'bank');
+    assert.ok(Array.isArray(body.data.cards));
+    assert.equal(body.data.cards.length, 1);
+    assert.equal(typeof body.data.entry_group_id, 'string');
+  } finally {
+    await close();
+  }
+});
+
+test('POST /api/vocab/drafts/generate enforces required POS unless it is unknown or unsure', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
+  });
+
+  try {
+    const missingPos = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        mode: 'manual_add',
+      }),
+    });
+
+    assert.equal(missingPos.response.status, 400);
+    assert.equal(missingPos.body.ok, false);
+    assert.match(missingPos.body.error, /part_of_speech/i);
+
+    for (const partOfSpeech of ['unknown', 'unsure']) {
+      const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+        method: 'POST',
+        body: JSON.stringify({
+          word: 'bank',
+          part_of_speech: partOfSpeech,
+          mode: 'manual_add',
+        }),
+      });
+
+      assert.equal(response.status, 200);
+      assert.equal(body.ok, true);
+      assert.equal(body.data.word, 'bank');
+      assert.ok(Array.isArray(body.data.cards));
+      assert.equal(body.data.cards.length, 1);
+      assert.equal(body.data.cards[0].part_of_speech, partOfSpeech);
+    }
+  } finally {
+    await close();
+  }
+});
+
+test('POST /api/vocab/drafts/generate rejects malformed Smart Paste payloads', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
+  });
+
+  try {
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: {
+          word: 'bank',
+          part_of_speech: 'noun',
+          entries: [{ part_of_speech: 'noun' }],
+        },
+      }),
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(body.ok, false);
+    assert.match(body.error, /smart paste/i);
+    assert.equal(body.data, undefined);
   } finally {
     await close();
   }
