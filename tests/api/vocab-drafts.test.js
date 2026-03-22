@@ -288,6 +288,115 @@ test('GET /api/words returns a null pronunciation for legacy rows without audio 
   }
 });
 
+test('draft generation includes duplicate candidates for same word and same POS', async () => {
+  const { baseUrl, close } = await createTestServer();
+
+  try {
+    const { response: createResponse } = await requestJson(baseUrl, '/api/words', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'Bank',
+        pos: 'noun',
+        hint: '银行',
+        def: 'A financial institution.',
+        tags: ['finance'],
+      }),
+    });
+    assert.equal(createResponse.status, 200);
+
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'noun',
+          english_definition: 'A place that stores and lends money.',
+          chinese_meaning: '银行',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.duplicate_candidates.length, 1);
+    assert.equal(body.data.duplicate_candidates[0].match_type, 'duplicate');
+    assert.equal(body.data.duplicate_candidates[0].word, 'Bank');
+  } finally {
+    await close();
+  }
+});
+
+test('draft generation marks same word with different POS as related entries', async () => {
+  const { baseUrl, close } = await createTestServer();
+
+  try {
+    const { response: createResponse } = await requestJson(baseUrl, '/api/words', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        pos: 'verb',
+        hint: '把...倾斜',
+        def: 'To tilt an aircraft or vehicle.',
+      }),
+    });
+    assert.equal(createResponse.status, 200);
+
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'noun',
+          english_definition: 'Land along the edge of a river.',
+          chinese_meaning: '河岸',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.duplicate_candidates.length, 1);
+    assert.equal(body.data.duplicate_candidates[0].match_type, 'related');
+    assert.equal(body.data.duplicate_candidates[0].part_of_speech, 'verb');
+  } finally {
+    await close();
+  }
+});
+
+test('draft generation remains non-blocking when duplicate lookup fails', async () => {
+  const { baseUrl, close } = await createTestServer({
+    findDuplicateCandidates: () => {
+      throw new Error('duplicate lookup unavailable');
+    },
+  });
+
+  try {
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'noun',
+          english_definition: 'A financial institution.',
+          chinese_meaning: '银行',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.deepEqual(body.data.duplicate_candidates, []);
+  } finally {
+    await close();
+  }
+});
+
 test('confirming a draft creates a word entry with IELTS fields', async () => {
   const { baseUrl, close } = await createTestServer({
     generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),

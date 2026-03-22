@@ -165,6 +165,39 @@ function buildGroupedDraftResponse(entryGroupId, word, partOfSpeech, cards, dupl
   };
 }
 
+function normalizeLookupWord(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function defaultFindDuplicateCandidates(db, { word, part_of_speech }) {
+  const normalizedWord = normalizeLookupWord(word);
+  const normalizedPos = normalizeLookupWord(part_of_speech);
+
+  if (!normalizedWord) {
+    return [];
+  }
+
+  const rows = db.prepare('SELECT * FROM words ORDER BY id DESC').all();
+
+  return rows
+    .filter((row) => normalizeLookupWord(row.word) === normalizedWord)
+    .map((row) => {
+      const serialized = serializeWord(row);
+      const candidatePos = normalizeLookupWord(serialized.part_of_speech);
+
+      return {
+        id: serialized.id,
+        word: serialized.word,
+        part_of_speech: serialized.part_of_speech,
+        english_definition: serialized.english_definition,
+        chinese_meaning: serialized.chinese_meaning,
+        tags: serialized.tags,
+        pronunciation: serialized.pronunciation,
+        match_type: candidatePos && normalizedPos && candidatePos === normalizedPos ? 'duplicate' : 'related',
+      };
+    });
+}
+
 async function createOpenAIResponse({ input, instructions, maxOutputTokens = 1000 }) {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
@@ -243,6 +276,7 @@ function createApp(options = {}) {
   const {
     dbPath = DEFAULT_DB_PATH,
     generateVocabularyDraft = generateVocabularyDraftWithOpenAI,
+    findDuplicateCandidates,
   } = options;
   const app = express();
 
@@ -406,12 +440,24 @@ function createApp(options = {}) {
       });
 
       const cards = rows.map(serializeDraft);
+      let duplicateCandidates = [];
+      try {
+        const finder = findDuplicateCandidates || ((params) => defaultFindDuplicateCandidates(db, params));
+        duplicateCandidates = finder({
+          word: normalizedWord,
+          part_of_speech: normalizedPos,
+          cards,
+        }) || [];
+      } catch {
+        duplicateCandidates = [];
+      }
+
       if (mode === 'generate' && cards.length === 1) {
         ok(res, cards[0]);
         return;
       }
 
-      ok(res, buildGroupedDraftResponse(entryGroupId, normalizedWord, normalizedPos, cards));
+      ok(res, buildGroupedDraftResponse(entryGroupId, normalizedWord, normalizedPos, cards, duplicateCandidates));
     } catch (error) {
       err(res, `Draft generation failed: ${error.message}`, 500);
     }
