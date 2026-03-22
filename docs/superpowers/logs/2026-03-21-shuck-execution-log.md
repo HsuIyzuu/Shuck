@@ -1,0 +1,209 @@
+# Shuck Execution Log
+
+Date: 2026-03-21
+Scope: Shuck vocabulary workflow and product rename execution
+Plan: `docs/superpowers/plans/2026-03-20-shuck-vocabulary-implementation.md`
+Spec: `docs/superpowers/specs/2026-03-20-shuck-vocabulary-design.md`
+
+## Conventions
+
+- Record only meaningful execution milestones
+- Capture command/test outcomes at a high level rather than raw terminal dumps
+- Track commit SHAs when work is committed
+- Track blockers and how they were resolved
+
+## Timeline
+
+### 2026-03-20 - Design and planning completed
+
+Status:
+
+- Brainstorming completed and approved
+- Design spec written
+- Implementation plan written
+
+Artifacts:
+
+- `docs/superpowers/specs/2026-03-20-shuck-vocabulary-design.md`
+- `docs/superpowers/plans/2026-03-20-shuck-vocabulary-implementation.md`
+
+Notes:
+
+- Product direction narrowed to the Vocabulary module first
+- Frontend must preserve the current style and navigation structure
+- Product rename from `Verbly` to `Shuck` was added as an explicit requirement
+
+### 2026-03-20 - Task 1 execution started
+
+Task:
+
+- Task 1: Add API test harness and importable server bootstrap
+
+Files introduced or changed:
+
+- `package.json`
+- `server.js`
+- `tests/helpers/test-server.js`
+- `tests/api/vocab-drafts.test.js`
+
+Commits:
+
+- `1ad9a7a611700aab7c1780a900238f971d68a2fe` - `test: add api harness for vocabulary workflow`
+- `df2a8baad9933f34fd8cd66022af87d29bd1bf3d` - `test: make app bootstrap a real factory`
+
+What was done:
+
+- Added a `test` script using `node --test`
+- Added a minimal HTTP test harness
+- Added the first request-level failing test for `POST /api/vocab/drafts/generate`
+- Refactored `server.js` so `createApp()` is a real factory and the server only listens when run as the main module
+
+Review outcomes:
+
+- Spec compliance review passed after the `createApp()` refactor
+- Code quality review found two important follow-up issues:
+  - test harness still points at the real SQLite file
+  - test app instances do not expose DB cleanup
+
+Blockers encountered:
+
+- Initial agent execution environment could not find `node` or `npm`
+- Root cause: Node is installed via `nvm`, but the non-interactive shell used by the agent did not load `~/.zshrc`
+- Resolution: future Node/npm commands should explicitly load `nvm` before execution
+
+Current state at log creation:
+
+- `server.js` has additional uncommitted changes related to follow-up Task 1 cleanup work
+- `tests/helpers/test-server.js` has additional uncommitted changes related to test isolation work
+- Task 1 is not fully closed yet because test DB isolation and cleanup still need to be finished and verified
+
+### 2026-03-21 - Logging introduced
+
+Task:
+
+- Create persistent execution log for visible progress tracking
+
+Files changed:
+
+- `docs/superpowers/logs/2026-03-21-shuck-execution-log.md`
+
+Reason:
+
+- Provide a durable record of what was changed, reviewed, tested, and blocked during subagent-driven execution
+
+### 2026-03-21 - Session paused by user
+
+Pause state:
+
+- Execution intentionally stopped before Task 1 follow-up was finished
+- No new implementation task beyond Task 1 should be considered started
+
+Current working state:
+
+- Last committed code for Task 1 ends at:
+  - `df2a8baad9933f34fd8cd66022af87d29bd1bf3d` - `test: make app bootstrap a real factory`
+- Working tree still contains uncommitted follow-up changes in:
+  - `server.js`
+  - `tests/helpers/test-server.js`
+- Planning and logging docs exist but are not all committed yet
+
+Known next step when resuming:
+
+- Inspect current uncommitted changes
+- Finish Task 1 code quality follow-up:
+  - isolate tests from the real SQLite database
+  - add DB cleanup path for test app instances
+  - run Task 1 tests with explicit `nvm` initialization
+- Update this log with the verification result
+- Only then move to Task 2
+
+Recommended resume prompt:
+
+- `继续执行 Shuck plan，从 execution log 和当前 git 状态恢复`
+- or `继续 Shuck 词汇模块实现，从 Task 1 的 test DB isolation 收尾开始`
+
+### 2026-03-22 - Execution resumed, blocked on dependency install
+
+Task:
+
+- Resume Task 1 follow-up verification
+
+What was checked:
+
+- Reviewed current uncommitted changes in `server.js` and `tests/helpers/test-server.js`
+- Confirmed the in-progress follow-up addresses the prior code quality issues:
+  - injected DB path for tests
+  - explicit DB cleanup hook for test app instances
+
+Commands run:
+
+- Loaded `nvm` explicitly before Node/npm commands
+- Verified toolchain availability with `node --version` and `npm --version`
+- Ran `npm test -- --test-name-pattern='draft shell'`
+- Ran `npm install`
+
+Outcomes:
+
+- `npm test` no longer failed due to missing `node`; it failed because project dependencies were not yet installed
+- `npm install` failed while building `better-sqlite3`
+
+Blocker details:
+
+- Current local Node version: `v24.14.0`
+- Current npm version: `11.9.0`
+- Install failure occurs in `better-sqlite3@9.6.0`
+- Build output shows the native addon is not compatible with the current Node/C++ toolchain expectations in this environment
+
+Impact:
+
+- Task 1 verification cannot yet reach the intended route-level failure
+- No further implementation should proceed until the runtime dependency strategy is clarified
+
+Decision needed:
+
+- Either switch this project to a compatible Node version, or
+- update the SQLite dependency strategy in a controlled change
+
+### 2026-03-22 - Dependency blocker resolved, Task 1 reached intended failure layer
+
+Task:
+
+- Continue Task 1 verification after switching to a compatible Node version
+
+Commands run:
+
+- `nvm install 20`
+- `nvm use 20`
+- `npm install`
+- `npm test -- --test-name-pattern='draft shell'`
+
+Outcomes:
+
+- Installed Node `v20.20.1`
+- Installed project dependencies successfully under Node 20
+- Created `package-lock.json`
+- Re-ran the Task 1 test successfully enough to reach the expected route-level failure
+
+Verification result:
+
+- Test now fails with `404 !== 200` for `POST /api/vocab/drafts/generate`
+- This confirms the current active failure is the missing route itself, not the surrounding test infrastructure
+
+What this proves:
+
+- `nvm`-based Node execution is working when explicitly loaded
+- Dependency installation is now healthy under Node 20
+- Test setup can run end-to-end
+- Remaining Task 1 failure is aligned with the plan expectation before the draft route exists
+
+Current working tree after verification:
+
+- Modified: `server.js`
+- Modified: `tests/helpers/test-server.js`
+- Untracked: `package-lock.json`
+- Untracked docs still present under `docs/superpowers/logs/` and `docs/superpowers/plans/`
+
+## Open Items
+
+- Close out Task 1 cleanly in git and in the execution record
+- Resume Task 2 only after Task 1 closure is recorded

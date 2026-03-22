@@ -10,8 +10,10 @@ const cors = require('cors');
 const path = require('path');
 
 const PORT = 3000;
+const DEFAULT_DB_PATH = path.join(__dirname, 'verbly.db');
 
-function createApp() {
+function createApp(options = {}) {
+  const { dbPath = DEFAULT_DB_PATH } = options;
   const app = express();
 
   // ── Middleware ───────────────────────────────────────────────
@@ -22,7 +24,7 @@ function createApp() {
   app.use(express.static(path.join(__dirname, 'public')));
 
   // ── Database setup ───────────────────────────────────────────
-  const db = new Database(path.join(__dirname, 'verbly.db'));
+  const db = new Database(dbPath);
 
   // Enable WAL mode for better performance
   db.pragma('journal_mode = WAL');
@@ -250,6 +252,7 @@ function createApp() {
     }
   });
 
+  app.closeDb = () => db.close();
   return app;
 }
 
