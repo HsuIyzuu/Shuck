@@ -60,6 +60,9 @@ You will see packages downloading. This creates a `node_modules/` folder.
 The server needs your API key to call OpenAI for writing feedback and vocabulary draft generation.
 Get a key from: https://platform.openai.com/api-keys
 
+Pronunciation lookup during vocabulary confirmation uses the public Free Dictionary API (`dictionaryapi.dev`).
+That lookup does not require an OpenAI key, but it does require network access when you confirm words.
+
 **Mac / Linux** — run this in Terminal before starting the server:
 ```
 export OPENAI_API_KEY=your-key-here

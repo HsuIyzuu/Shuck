@@ -229,6 +229,11 @@ test('grouped draft cards share one entry_group_id', async () => {
 test('grouped confirmation reuses pronunciation data across same-word entries', async () => {
   const { baseUrl, close } = await createTestServer({
     generateVocabularyDraft: async () => smartPasteFixture.entries,
+    lookupPronunciation: async () => ({
+      phonetics: [
+        { part_of_speech: 'noun', phonetic_text: '/baenk/', audio_url: 'https://audio.example/bank.mp3' },
+      ],
+    }),
   });
 
   try {
@@ -254,6 +259,96 @@ test('grouped confirmation reuses pronunciation data across same-word entries', 
     assert.equal(body.data.words.length, 2);
     assert.equal(body.data.words[0].pronunciation.id, body.data.words[1].pronunciation.id);
     assert.equal(body.data.words[0].pronunciation.audio_url, body.data.words[1].pronunciation.audio_url);
+  } finally {
+    await close();
+  }
+});
+
+test('grouped confirmation prefers POS-aligned pronunciation data when available', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async () => [
+      {
+        ...smartPasteFixture.entries[0],
+        part_of_speech: 'noun',
+      },
+    ],
+    lookupPronunciation: async () => ({
+      phonetics: [
+        { part_of_speech: 'verb', phonetic_text: '/bæŋk-v/', audio_url: 'https://audio.example/bank-verb.mp3' },
+        { part_of_speech: 'noun', phonetic_text: '/bæŋk-n/', audio_url: 'https://audio.example/bank-noun.mp3' },
+      ],
+    }),
+  });
+
+  try {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: {
+          ...smartPasteFixture,
+          entries: [smartPasteFixture.entries[0]],
+        },
+      }),
+    });
+
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/confirm', {
+      method: 'POST',
+      body: JSON.stringify({
+        draft_ids: generated.data.cards.map((card) => card.id),
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.words.length, 1);
+    assert.equal(body.data.words[0].pronunciation.part_of_speech, 'noun');
+    assert.equal(body.data.words[0].pronunciation.audio_url, 'https://audio.example/bank-noun.mp3');
+  } finally {
+    await close();
+  }
+});
+
+test('grouped confirmation still saves words when pronunciation lookup fails', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async () => [
+      {
+        ...smartPasteFixture.entries[0],
+        part_of_speech: 'noun',
+      },
+    ],
+    lookupPronunciation: async () => {
+      throw new Error('dictionary unavailable');
+    },
+  });
+
+  try {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: {
+          ...smartPasteFixture,
+          entries: [smartPasteFixture.entries[0]],
+        },
+      }),
+    });
+
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/confirm', {
+      method: 'POST',
+      body: JSON.stringify({
+        draft_ids: generated.data.cards.map((card) => card.id),
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.words.length, 1);
+    assert.equal(body.data.words[0].pronunciation, null);
   } finally {
     await close();
   }
