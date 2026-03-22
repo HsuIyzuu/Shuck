@@ -203,7 +203,48 @@ Current working tree after verification:
 - Untracked: `package-lock.json`
 - Untracked docs still present under `docs/superpowers/logs/` and `docs/superpowers/plans/`
 
+### 2026-03-22 - Task 2 schema update and compatibility work completed
+
+Task:
+
+- Task 2: add SQLite draft persistence scaffolding and richer word schema compatibility
+
+Files changed:
+
+- `server.js`
+- `tests/api/vocab-drafts.test.js`
+
+What was implemented:
+
+- Added `vocab_drafts` table creation
+- Added backward-safe rich vocabulary columns to `words`
+- Added word serialization that keeps legacy fields working while exposing richer normalized fields
+- Updated `GET /api/words` to return normalized rows
+- Updated `POST /api/words` and `PUT /api/words/:id` to return normalized rows
+- Added Task 2 tests for:
+  - confirming a draft creates a rich word entry
+  - `GET /api/words` returns normalized fields for legacy rows
+
+Verification:
+
+- Ran `npm test -- --test-name-pattern='confirming|words|draft shell'` under Node 20
+- Result:
+  - `GET /api/words returns normalized fields for legacy rows` passes
+  - draft-related tests fail with `404 !== 200`
+
+Interpretation:
+
+- Schema and compatibility work are in place
+- Failures now occur at the expected route layer because draft endpoints are still unimplemented
+- This is the correct stopping point before Task 3
+
+Current working tree after Task 2:
+
+- Modified: `server.js`
+- Modified: `tests/api/vocab-drafts.test.js`
+- Untracked docs still present under `docs/superpowers/plans/`
+
 ## Open Items
 
-- Close out Task 1 cleanly in git and in the execution record
-- Resume Task 2 only after Task 1 closure is recorded
+- Commit Task 2 changes cleanly in git
+- Resume Task 3: implement draft generation, update, and discard routes

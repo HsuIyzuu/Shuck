@@ -11,6 +11,63 @@ const path = require('path');
 
 const PORT = 3000;
 const DEFAULT_DB_PATH = path.join(__dirname, 'verbly.db');
+const WORD_RICH_COLUMNS = [
+  ['part_of_speech', 'TEXT'],
+  ['ielts_usage', 'TEXT'],
+  ['register', 'TEXT'],
+  ['chinese_meaning', 'TEXT'],
+  ['english_definition', 'TEXT'],
+  ['example_sentence', 'TEXT'],
+  ['collocations', 'TEXT'],
+  ['synonyms', 'TEXT'],
+  ['notes', 'TEXT'],
+  ['source', 'TEXT'],
+  ['updated_at', 'TEXT'],
+];
+
+function safeJsonParse(value, fallback) {
+  try {
+    return value ? JSON.parse(value) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function ensureColumns(db, tableName, columns) {
+  const existingColumns = new Set(
+    db.prepare(`PRAGMA table_info(${tableName})`).all().map((column) => column.name)
+  );
+
+  for (const [name, type] of columns) {
+    if (!existingColumns.has(name)) {
+      db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${name} ${type}`);
+    }
+  }
+}
+
+function serializeWord(row) {
+  const tags = Array.isArray(row.tags) ? row.tags : safeJsonParse(row.tags, []);
+
+  return {
+    ...row,
+    pos: row.pos || row.part_of_speech || '',
+    hint: row.hint || row.chinese_meaning || '',
+    def: row.def || row.english_definition || '',
+    ex: row.ex || row.example_sentence || '',
+    part_of_speech: row.part_of_speech || row.pos || '',
+    ielts_usage: row.ielts_usage || '',
+    register: row.register || '',
+    chinese_meaning: row.chinese_meaning || row.hint || '',
+    english_definition: row.english_definition || row.def || '',
+    example_sentence: row.example_sentence || row.ex || '',
+    collocations: safeJsonParse(row.collocations, []),
+    synonyms: safeJsonParse(row.synonyms, []),
+    notes: row.notes || '',
+    source: row.source || '',
+    tags,
+    updated_at: row.updated_at || row.added || null,
+  };
+}
 
 function createApp(options = {}) {
   const { dbPath = DEFAULT_DB_PATH } = options;
@@ -42,6 +99,16 @@ function createApp(options = {}) {
       added     TEXT DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS vocab_drafts (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      word         TEXT NOT NULL,
+      context      TEXT DEFAULT '',
+      draft_payload TEXT NOT NULL,
+      status       TEXT DEFAULT 'pending',
+      created_at   TEXT DEFAULT (datetime('now')),
+      updated_at   TEXT DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS expressions (
       id        INTEGER PRIMARY KEY AUTOINCREMENT,
       phrase    TEXT NOT NULL,
@@ -68,6 +135,7 @@ function createApp(options = {}) {
       added     TEXT DEFAULT (datetime('now'))
     );
   `);
+  ensureColumns(db, 'words', WORD_RICH_COLUMNS);
 
   // ── Helper ───────────────────────────────────────────────────
   const ok  = (res, data) => res.json({ ok: true, data });
@@ -91,7 +159,7 @@ function createApp(options = {}) {
     } else {
       rows = db.prepare('SELECT * FROM words ORDER BY id DESC').all();
     }
-    ok(res, rows);
+    ok(res, rows.map(serializeWord));
   });
 
   // POST add a word
@@ -103,7 +171,7 @@ function createApp(options = {}) {
     );
     const info = stmt.run(word, pos || '', hint || '', def || '', ex || '', JSON.stringify(tags || []));
     const row = db.prepare('SELECT * FROM words WHERE id = ?').get(info.lastInsertRowid);
-    ok(res, row);
+    ok(res, serializeWord(row));
   });
 
   // PUT update a word (tags, definition, etc.)
@@ -124,7 +192,7 @@ function createApp(options = {}) {
       tags !== undefined ? JSON.stringify(tags) : existing.tags,
       id
     );
-    ok(res, db.prepare('SELECT * FROM words WHERE id = ?').get(id));
+    ok(res, serializeWord(db.prepare('SELECT * FROM words WHERE id = ?').get(id)));
   });
 
   // DELETE a word
