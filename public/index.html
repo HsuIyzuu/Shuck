@@ -96,6 +96,12 @@ select { border-radius: 20px; cursor: pointer; }
 .tag-dot.on { border-color: rgba(0,0,0,.22); transform: scale(1.15); }
 .tag-badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
 .tag-badge  { font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+.draft-grid { display:grid; grid-template-columns: 1.2fr .8fr; gap: 12px; }
+.draft-stack { display:grid; gap: 10px; }
+.inline-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.status-note { font-size:12px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+.draft-meta { display:flex; gap:8px; flex-wrap:wrap; margin-top: 10px; }
+.mini-chip { font-size:10px; padding:3px 9px; border-radius: 999px; background: var(--cream); color: var(--muted); font-weight:500; }
 
 /* modal */
 .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(26,24,20,.45); z-index: 200; align-items: center; justify-content: center; }
@@ -155,7 +161,7 @@ select { border-radius: 20px; cursor: pointer; }
 @media(max-width:620px) {
   nav { padding: 1rem; flex-wrap: wrap; gap: 8px; }
   .section { padding: 1.5rem 1rem; }
-  .word-grid, .listen-grid, .topic-grid, .score-grid { grid-template-columns: 1fr; }
+  .word-grid, .listen-grid, .topic-grid, .score-grid, .draft-grid { grid-template-columns: 1fr; }
 }
 </style>
 </head>
@@ -200,19 +206,110 @@ select { border-radius: 20px; cursor: pointer; }
 <!-- VOCABULARY -->
 <div class="section active" id="sec-vocab">
   <div class="section-title">Your <em>vocabulary</em></div>
-  <div class="section-sub">Click a card to flip it. Use 🔊 to hear pronunciation. Tap the dots to tag your weak areas.</div>
+  <div class="section-sub">Capture a new word, generate an IELTS-ready draft, then confirm it into your library. Saved cards still flip, speak, and support weak-point tagging.</div>
   <div class="pill-row">
     <button class="pill active" onclick="filterWords('all',this)">All words</button>
     <button class="pill" onclick="filterWords('pronunciation',this)"><span style="width:7px;height:7px;border-radius:50%;background:#e74c3c;display:inline-block"></span>Pronunciation</button>
     <button class="pill" onclick="filterWords('meaning',this)"><span style="width:7px;height:7px;border-radius:50%;background:#e67e22;display:inline-block"></span>Meaning confused</button>
     <button class="pill" onclick="filterWords('memory',this)"><span style="width:7px;height:7px;border-radius:50%;background:#2980b9;display:inline-block"></span>Hard to remember</button>
     <button class="pill" onclick="filterWords('mastered',this)"><span style="width:7px;height:7px;border-radius:50%;background:#27ae60;display:inline-block"></span>Mastered</button>
-    <button class="btn btn-primary" style="margin-left:auto" onclick="openModal()">+ Add word</button>
+    <button class="btn btn-outline" style="margin-left:auto" onclick="openModal()">Manual entry</button>
+  </div>
+  <div class="card">
+    <div class="card-label">Quick capture</div>
+    <div class="draft-grid">
+      <div class="draft-stack">
+        <div>
+          <label class="form-label">Word</label>
+          <input type="text" id="draft-word" placeholder="e.g. mitigate">
+        </div>
+        <div>
+          <label class="form-label">Context or source (optional)</label>
+          <textarea id="draft-context" style="min-height:90px" placeholder="Where did you see it? What did you think it meant?"></textarea>
+        </div>
+      </div>
+      <div class="draft-stack">
+        <div class="card" style="margin-bottom:0;background:var(--cream)">
+          <div class="card-label">Workflow</div>
+          <div style="font-size:13px;line-height:1.8;color:var(--ink)">
+            Type a word, generate a draft, review the IELTS fields, then confirm it into your permanent library.
+          </div>
+          <div class="status-note" id="draft-status">No active draft yet.</div>
+        </div>
+        <div class="inline-actions">
+          <button class="btn btn-primary" onclick="generateDraft()" id="draft-generate-btn">Generate draft ✦</button>
+          <button class="btn btn-outline" onclick="resetDraftComposer()">Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card" id="draft-review-card" style="display:none">
+    <div class="card-label">Draft review</div>
+    <div class="draft-grid">
+      <div class="draft-stack">
+        <div>
+          <label class="form-label">Word</label>
+          <input type="text" id="review-word">
+        </div>
+        <div>
+          <label class="form-label">Part of speech</label>
+          <input type="text" id="review-pos">
+        </div>
+        <div>
+          <label class="form-label">IELTS usage</label>
+          <textarea id="review-usage" style="min-height:90px"></textarea>
+        </div>
+        <div>
+          <label class="form-label">Chinese meaning</label>
+          <input type="text" id="review-meaning">
+        </div>
+        <div>
+          <label class="form-label">English definition</label>
+          <textarea id="review-definition" style="min-height:90px"></textarea>
+        </div>
+        <div>
+          <label class="form-label">Example sentence</label>
+          <textarea id="review-example" style="min-height:90px"></textarea>
+        </div>
+      </div>
+      <div class="draft-stack">
+        <div>
+          <label class="form-label">Register</label>
+          <input type="text" id="review-register">
+        </div>
+        <div>
+          <label class="form-label">Collocations</label>
+          <textarea id="review-collocations" style="min-height:90px" placeholder="Comma-separated"></textarea>
+        </div>
+        <div>
+          <label class="form-label">Synonyms</label>
+          <textarea id="review-synonyms" style="min-height:90px" placeholder="Comma-separated"></textarea>
+        </div>
+        <div>
+          <label class="form-label">Notes</label>
+          <textarea id="review-notes" style="min-height:120px"></textarea>
+        </div>
+        <div>
+          <label class="form-label">Weak-point tags</label>
+          <div class="tag-picker" id="draft-tag-picker">
+            <button class="tag-pick-btn" data-tag="pronunciation" onclick="toggleDraftTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#e74c3c;display:inline-block"></span>Pronunciation</button>
+            <button class="tag-pick-btn" data-tag="meaning" onclick="toggleDraftTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#e67e22;display:inline-block"></span>Meaning confused</button>
+            <button class="tag-pick-btn" data-tag="memory" onclick="toggleDraftTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#2980b9;display:inline-block"></span>Hard to remember</button>
+            <button class="tag-pick-btn" data-tag="mastered" onclick="toggleDraftTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#27ae60;display:inline-block"></span>Mastered</button>
+          </div>
+        </div>
+        <div class="draft-meta" id="draft-meta"></div>
+        <div class="inline-actions">
+          <button class="btn btn-primary" onclick="confirmDraft()" id="draft-confirm-btn">Confirm & save</button>
+          <button class="btn btn-outline" onclick="discardDraft()">Discard</button>
+        </div>
+      </div>
+    </div>
   </div>
   <div class="word-grid" id="word-grid"></div>
   <div class="empty" id="vocab-empty" style="display:none">
     <div class="empty-icon">📚</div>
-    <p>No words yet.<br>Press <strong>+ Add word</strong> to start your personal list.</p>
+    <p>No words yet.<br>Generate a draft above or use <strong>Manual entry</strong> to start your personal list.</p>
   </div>
 </div>
 
@@ -358,6 +455,30 @@ const DB = {
   addWord:        async (w)    => { const r=await fetch(`${API}/words`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(w)}); return (await r.json()).data; },
   updateWord:     async (id,p) => { await fetch(`${API}/words/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)}); },
   deleteWord:     async (id)   => { await fetch(`${API}/words/${id}`,{method:'DELETE'}); },
+  generateVocabDraft: async (word, context) => {
+    const r=await fetch(`${API}/vocab/drafts/generate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word,context})});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not generate draft.');
+    return j.data;
+  },
+  updateVocabDraft: async (id, payload) => {
+    const r=await fetch(`${API}/vocab/drafts/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not update draft.');
+    return j.data;
+  },
+  confirmVocabDraft: async (id, payload) => {
+    const r=await fetch(`${API}/vocab/drafts/${id}/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not confirm draft.');
+    return j.data;
+  },
+  deleteVocabDraft: async (id) => {
+    const r=await fetch(`${API}/vocab/drafts/${id}`,{method:'DELETE'});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not delete draft.');
+    return j.data;
+  },
   getExpressions: async (type) => { try { const r=await fetch(`${API}/expressions${type&&type!=='all'?'?type='+encodeURIComponent(type):''}`); return (await r.json()).data||[]; } catch{ return []; } },
   addExpression:  async (e)    => { await fetch(`${API}/expressions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(e)}); },
   deleteExpr:     async (id)   => { await fetch(`${API}/expressions/${id}`,{method:'DELETE'}); },
@@ -386,6 +507,82 @@ function showTab(name,el) {
 
 // VOCABULARY
 let currentFilter='all';
+let activeDraft=null;
+let draftTags=[];
+
+function splitList(value){
+  return value.split(',').map(v=>v.trim()).filter(Boolean);
+}
+
+function syncDraftTagButtons(){
+  document.querySelectorAll('#draft-tag-picker .tag-pick-btn').forEach(btn=>{
+    const tag=btn.dataset.tag;
+    const on=draftTags.includes(tag);
+    btn.classList.toggle('sel', on);
+    btn.style.background=on?TAG_CFG[tag].color:'';
+    btn.style.color=on?'white':'';
+  });
+}
+
+function setDraftStatus(message){
+  document.getElementById('draft-status').textContent=message;
+}
+
+function resetDraftComposer(){
+  document.getElementById('draft-word').value='';
+  document.getElementById('draft-context').value='';
+  setDraftStatus('No active draft yet.');
+}
+
+function clearActiveDraft(keepComposer=false){
+  activeDraft=null;
+  draftTags=[];
+  document.getElementById('draft-review-card').style.display='none';
+  document.getElementById('draft-meta').innerHTML='';
+  syncDraftTagButtons();
+  if(!keepComposer) resetDraftComposer();
+}
+
+function draftPayloadFromForm(){
+  return {
+    word: document.getElementById('review-word').value.trim(),
+    context: document.getElementById('draft-context').value.trim(),
+    part_of_speech: document.getElementById('review-pos').value.trim(),
+    ielts_usage: document.getElementById('review-usage').value.trim(),
+    register: document.getElementById('review-register').value.trim(),
+    chinese_meaning: document.getElementById('review-meaning').value.trim(),
+    english_definition: document.getElementById('review-definition').value.trim(),
+    example_sentence: document.getElementById('review-example').value.trim(),
+    collocations: splitList(document.getElementById('review-collocations').value),
+    synonyms: splitList(document.getElementById('review-synonyms').value),
+    notes: document.getElementById('review-notes').value.trim(),
+    tags: [...draftTags],
+  };
+}
+
+function renderDraft(draft){
+  activeDraft=draft;
+  draftTags=Array.isArray(draft.tags)?[...draft.tags]:[];
+  document.getElementById('draft-review-card').style.display='block';
+  document.getElementById('review-word').value=draft.word||'';
+  document.getElementById('review-pos').value=draft.part_of_speech||'';
+  document.getElementById('review-usage').value=draft.ielts_usage||'';
+  document.getElementById('review-register').value=draft.register||'';
+  document.getElementById('review-meaning').value=draft.chinese_meaning||'';
+  document.getElementById('review-definition').value=draft.english_definition||'';
+  document.getElementById('review-example').value=draft.example_sentence||'';
+  document.getElementById('review-collocations').value=(draft.collocations||[]).join(', ');
+  document.getElementById('review-synonyms').value=(draft.synonyms||[]).join(', ');
+  document.getElementById('review-notes').value=draft.notes||'';
+  document.getElementById('draft-meta').innerHTML=`
+    <span class="mini-chip">Draft #${draft.id}</span>
+    <span class="mini-chip">${draft.register||'register pending'}</span>
+    <span class="mini-chip">${(draft.collocations||[]).length} collocations</span>
+  `;
+  syncDraftTagButtons();
+  setDraftStatus(`Draft ready for review: ${draft.word}`);
+}
+
 async function renderWords() {
   const words=await DB.getWords(currentFilter);
   const grid=document.getElementById('word-grid');
@@ -413,8 +610,8 @@ async function renderWords() {
         <div class="word-header">
           <div>
             <div class="word-en">${w.word}</div>
-            <div class="word-pos">${w.pos}</div>
-            <div class="word-hint">${w.hint}</div>
+            <div class="word-pos">${w.part_of_speech||w.pos}</div>
+            <div class="word-hint">${w.chinese_meaning||w.hint}</div>
           </div>
           <div class="word-actions">
             <button class="speak-btn" onclick="event.stopPropagation();speak('${w.word}')" title="Pronounce">🔊</button>
@@ -426,9 +623,11 @@ async function renderWords() {
         <div class="flip-hint">tap to flip →</div>
       </div>
       <div class="wback">
-        <div class="word-pos">${w.pos}</div>
-        <div class="word-def">${w.def}</div>
-        <div class="word-ex">"${w.ex}"</div>
+        <div class="word-pos">${w.part_of_speech||w.pos}</div>
+        <div class="word-def">${w.english_definition||w.def}</div>
+        <div class="word-ex">"${w.example_sentence||w.ex}"</div>
+        ${(w.register||w.ielts_usage)?`<div class="status-note" style="margin-top:10px">${[w.register,w.ielts_usage].filter(Boolean).join(' · ')}</div>`:''}
+        ${(w.collocations||[]).length?`<div class="tag-badges">${w.collocations.slice(0,2).map(c=>`<span class="tag-badge" style="background:var(--cream);color:var(--ink)">${c}</span>`).join('')}</div>`:''}
       </div>
     </div>`;
   }).join('');
@@ -444,6 +643,62 @@ async function toggleWordTag(id,tag,currentTags){
 }
 async function deleteWord(id){ if(!confirm('Delete this word?'))return; await DB.deleteWord(id); renderWords(); }
 function filterWords(tag,el){ currentFilter=tag; document.querySelectorAll('#sec-vocab .pill').forEach(b=>b.classList.remove('active')); el?.classList.add('active'); renderWords(); }
+function toggleDraftTag(btn){
+  const tag=btn.dataset.tag;
+  const idx=draftTags.indexOf(tag);
+  if(idx>-1) draftTags.splice(idx,1);
+  else draftTags.push(tag);
+  syncDraftTagButtons();
+}
+
+async function generateDraft(){
+  const word=document.getElementById('draft-word').value.trim();
+  const context=document.getElementById('draft-context').value.trim();
+  if(!word){ alert('Please enter a word first.'); return; }
+  const btn=document.getElementById('draft-generate-btn');
+  btn.disabled=true;
+  setDraftStatus(`Generating draft for "${word}"...`);
+  try{
+    const draft=await DB.generateVocabDraft(word, context);
+    renderDraft(draft);
+  }catch(error){
+    setDraftStatus(error.message);
+    alert(error.message);
+  }
+  btn.disabled=false;
+}
+
+async function confirmDraft(){
+  if(!activeDraft) return;
+  const btn=document.getElementById('draft-confirm-btn');
+  btn.disabled=true;
+  setDraftStatus(`Saving "${document.getElementById('review-word').value.trim()}"...`);
+  try{
+    if(activeDraft?.id){
+      activeDraft = await DB.updateVocabDraft(activeDraft.id, draftPayloadFromForm());
+    }
+    await DB.confirmVocabDraft(activeDraft.id, draftPayloadFromForm());
+    clearActiveDraft();
+    await renderWords();
+    setDraftStatus('Word saved to your library.');
+  }catch(error){
+    setDraftStatus(error.message);
+    alert(error.message);
+  }
+  btn.disabled=false;
+}
+
+async function discardDraft(){
+  if(!activeDraft?.id){ clearActiveDraft(); return; }
+  try{
+    await DB.deleteVocabDraft(activeDraft.id);
+    clearActiveDraft(true);
+    setDraftStatus('Draft discarded.');
+  }catch(error){
+    setDraftStatus(error.message);
+    alert(error.message);
+  }
+}
 
 let selTags=[];
 function openModal(){
@@ -578,7 +833,10 @@ async function pickWord(word){
   if(!word||word.length<2) return;
   const words=await DB.getWords();
   if(words.find(w=>w.word.toLowerCase()===word)){alert(`"${word}" is already in your vocabulary!`);return;}
-  document.getElementById('m-word').value=word; openModal();
+  document.getElementById('draft-word').value=word;
+  document.getElementById('draft-context').value='Picked from reading mode.';
+  document.getElementById('draft-word').focus();
+  setDraftStatus(`Ready to generate a draft for "${word}".`);
 }
 async function delMaterial(id){ if(!confirm('Delete this material?'))return; await DB.deleteMaterial(id); renderMaterials(); }
 

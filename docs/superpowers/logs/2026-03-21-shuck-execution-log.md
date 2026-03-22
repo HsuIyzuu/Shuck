@@ -340,7 +340,45 @@ Interpretation:
 - Task 5 is complete for the scoped, visible rename layer
 - API paths and unrelated internal identifiers were intentionally left unchanged
 
+### 2026-03-22 - Task 6 vocabulary frontend workflow completed
+
+Task:
+
+- Task 6: extend the Vocabulary frontend with the same-style draft workflow
+
+Files changed:
+
+- `public/index.html`
+
+What was implemented:
+
+- Added inline `Quick capture` UI inside the existing Vocabulary section
+- Added inline `Draft review` UI with editable IELTS fields
+- Added client-side draft API methods for generate, update, confirm, and delete
+- Added draft state handling and save/discard flows
+- Kept the existing modal as a secondary manual-entry path instead of the primary workflow
+- Updated word-card rendering to show richer fields while preserving the existing visual language
+- Changed reading-mode word pickup to feed the inline draft composer instead of forcing the old modal flow
+
+Verification:
+
+- Ran `npm test` under Node 20
+- Result: 6 tests passed, 0 failed
+- Started local server with `node server.js`
+- Verified `http://localhost:3000/` returned the Shuck HTML document
+- Verified `http://localhost:3000/api/words` returned JSON from the Express app
+
+Smoke-check note:
+
+- `127.0.0.1:3000` in this environment was occupied by VS Code Live Preview
+- `localhost:3000` correctly reached the Shuck Node server
+
+Interpretation:
+
+- Task 6 is complete at the implementation and smoke-check level
+- The remaining planned work is final verification and cleanup
+
 ## Open Items
 
-- Commit Task 5 changes cleanly in git
-- Resume Task 6: extend the Vocabulary frontend with the same-style draft workflow
+- Commit Task 6 changes cleanly in git
+- Resume Task 7: final verification and cleanup
