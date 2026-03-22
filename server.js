@@ -379,50 +379,9 @@ async function createOpenAIResponse({ input, instructions, maxOutputTokens = 100
   return rawText;
 }
 
-async function generateVocabularyDraftWithOpenAI({ word, context = '' }) {
-  const instructions = [
-    'You generate concise IELTS vocabulary entry drafts.',
-    'Return valid JSON only.',
-    'Do not wrap the response in markdown.',
-  ].join(' ');
-
-  const prompt = {
-    word,
-    context,
-    format: {
-      word: 'string',
-      context: 'string',
-      part_of_speech: 'string',
-      ielts_usage: 'string',
-      register: 'string',
-      chinese_meaning: 'string',
-      english_definition: 'string',
-      example_sentence: 'string',
-      collocations: ['string'],
-      synonyms: ['string'],
-      notes: 'string',
-    },
-  };
-
-  const rawText = await createOpenAIResponse({
-    instructions,
-    input: JSON.stringify(prompt),
-  });
-  const parsed = JSON.parse(rawText.replace(/```json|```/g, '').trim());
-
-  return {
-    word,
-    context,
-    ...pickDraftFields(parsed),
-    collocations: Array.isArray(parsed.collocations) ? parsed.collocations : [],
-    synonyms: Array.isArray(parsed.synonyms) ? parsed.synonyms : [],
-  };
-}
-
 function createApp(options = {}) {
   const {
     dbPath = DEFAULT_DB_PATH,
-    generateVocabularyDraft = generateVocabularyDraftWithOpenAI,
     findDuplicateCandidates,
     lookupPronunciation = lookupPronunciationWithFreeDictionary,
   } = options;
@@ -514,7 +473,7 @@ function createApp(options = {}) {
     const {
       word,
       context = '',
-      mode = 'generate',
+      mode,
       part_of_speech,
       smart_paste_payload,
       manual_entry,
@@ -556,19 +515,7 @@ function createApp(options = {}) {
           }),
         ];
       } else {
-        const generatedDraft = await generateVocabularyDraft({
-          word: normalizedWord,
-          context: normalizedContext,
-        });
-
-        const generatedCards = Array.isArray(generatedDraft) ? generatedDraft : [generatedDraft];
-        cardsToPersist = generatedCards.map((draft) =>
-          normalizeDraftCard(draft, {
-            word: normalizedWord,
-            context: normalizedContext,
-            part_of_speech: draft.part_of_speech || normalizedPos,
-          })
-        );
+        return err(res, 'mode must be smart_paste or manual_add');
       }
 
       const entryGroupId = randomUUID();
@@ -598,11 +545,6 @@ function createApp(options = {}) {
         }) || [];
       } catch {
         duplicateCandidates = [];
-      }
-
-      if (mode === 'generate' && cards.length === 1) {
-        ok(res, cards[0]);
-        return;
       }
 
       ok(res, buildGroupedDraftResponse(entryGroupId, normalizedWord, normalizedPos, cards, duplicateCandidates));

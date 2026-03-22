@@ -259,7 +259,10 @@ select { border-radius: 20px; cursor: pointer; }
           <div class="card" style="margin-bottom:0;background:var(--cream)">
             <div class="card-label">Prompt template</div>
             <div style="font-size:13px;line-height:1.8;color:var(--ink)">
-              Produce valid JSON with top-level <code>word</code>, <code>part_of_speech</code>, and <code>entries</code>. Each item in <code>entries</code> becomes one draft card for the same word.
+              Copy the external AI prompt, run it outside Shuck with the current word and POS, then paste the returned JSON here.
+            </div>
+            <div class="inline-actions" style="margin-top:12px">
+              <button class="btn btn-outline" onclick="copySmartPastePrompt()" id="smart-paste-copy-btn">Copy prompt</button>
             </div>
           </div>
         </div>
@@ -496,6 +499,44 @@ select { border-radius: 20px; cursor: pointer; }
 
 <script>
 const API = 'http://localhost:3000/api';
+const SMART_PASTE_PROMPT_TEMPLATE = `You are a vocabulary assistant for an English learner building a personal word notebook.
+
+The user will provide a word and a part of speech (POS). Your job is to return all distinct senses of that word for the given POS as a JSON object.
+
+Rules:
+- Return ONLY raw JSON. No markdown fences, no explanation, no preamble.
+- Include every meaningfully distinct sense as a separate entry in the "entries" array.
+- If the word has only one sense for the given POS, return a single-item array.
+- All field values must be in English except "chinese_meaning", which must be in Simplified Chinese.
+- "register" must be one of: formal / neutral / informal / slang / technical
+- "ielts_usage" should be one concise sentence explaining when this sense appears in IELTS (reading, writing, listening, or speaking), or null if not relevant.
+- "collocations" should be 2-4 of the most common word pairings for this sense.
+- "synonyms" should list 1-3 near-synonyms for this specific sense only, not other senses.
+- "notes" should disambiguate this sense from other senses of the same word, or clarify register/usage nuance. Keep it under 20 words.
+- Do not invent senses. Only include senses that are in common use.
+
+Output schema:
+{
+  "word": string,
+  "part_of_speech": string,
+  "entries": [
+    {
+      "part_of_speech": string,
+      "ielts_usage": string | null,
+      "register": "formal" | "neutral" | "informal" | "slang" | "technical",
+      "chinese_meaning": string,
+      "english_definition": string,
+      "example_sentence": string,
+      "collocations": string[],
+      "synonyms": string[],
+      "notes": string
+    }
+  ]
+}
+
+User input format:
+Word: <word>
+POS: <part of speech>`;
 const TAG_CFG = {
   pronunciation:{ color:'#e74c3c', label:'Pronunciation' },
   meaning:      { color:'#e67e22', label:'Meaning confused' },
@@ -649,6 +690,19 @@ function openSmartPaste(){
   document.getElementById('smart-paste-panel').style.display='block';
   document.getElementById('manual-add-panel').style.display='none';
   setDraftStatus(`Smart Paste ready for "${getEntryWord()}".`);
+}
+
+async function copySmartPastePrompt(){
+  const entry=ensureEntryBarReady();
+  if(!entry) return;
+  const prompt=`${SMART_PASTE_PROMPT_TEMPLATE}\n\nWord: ${entry.word}\nPOS: ${entry.part_of_speech}`;
+  try{
+    await navigator.clipboard.writeText(prompt);
+    setDraftStatus(`Prompt copied for "${entry.word}" (${entry.part_of_speech}).`);
+  }catch{
+    setDraftStatus('Could not copy prompt automatically.');
+    alert('Could not copy prompt automatically. Your browser may block clipboard access.');
+  }
 }
 
 function openManualAdd(){

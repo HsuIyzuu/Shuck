@@ -3,22 +3,6 @@ const assert = require('node:assert/strict');
 const { createTestServer } = require('../helpers/test-server');
 const smartPasteFixture = require('../fixtures/smart-paste-sample.json');
 
-function createMockDraft(word, context = '') {
-  return {
-    word,
-    context,
-    part_of_speech: 'verb',
-    ielts_usage: `Useful in IELTS when discussing how to ${word}.`,
-    register: 'formal',
-    chinese_meaning: `${word} 的中文释义`,
-    english_definition: `Definition for ${word}.`,
-    example_sentence: `Students should ${word} in formal writing.`,
-    collocations: [`${word} effectively`],
-    synonyms: [`improve ${word}`],
-    notes: `Mock draft for ${word}.`,
-  };
-}
-
 async function requestJson(baseUrl, pathname, options = {}) {
   const response = await fetch(`${baseUrl}${pathname}`, {
     ...options,
@@ -44,32 +28,21 @@ async function requestJson(baseUrl, pathname, options = {}) {
   };
 }
 
-test('POST /api/vocab/drafts/generate returns a draft shell', async () => {
-  const { baseUrl, close } = await createTestServer({
-    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
-  });
+test('POST /api/vocab/drafts/generate rejects unsupported generation modes', async () => {
+  const { baseUrl, close } = await createTestServer();
 
   try {
-    const response = await fetch(`${baseUrl}/api/vocab/drafts/generate`, {
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-      },
       body: JSON.stringify({
         word: 'mitigate',
-        context: 'reading passage',
+        part_of_speech: 'verb',
       }),
     });
 
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get('content-type') || '', /json/i);
-
-    const body = await response.json();
-    assert.equal(body.ok, true);
-    assert.equal(typeof body.data.id, 'number');
-    assert.equal(body.data.word, 'mitigate');
-    assert.equal(body.data.register, 'formal');
-    assert.deepEqual(body.data.collocations, ['mitigate effectively']);
+    assert.equal(response.status, 400);
+    assert.equal(body.ok, false);
+    assert.match(body.error, /mode/i);
   } finally {
     await close();
   }
@@ -131,9 +104,7 @@ test('POST /api/vocab/drafts/generate supports manual add grouped response shape
 });
 
 test('POST /api/vocab/drafts/generate enforces required POS but allows unknown/unsure', async () => {
-  const { baseUrl, close } = await createTestServer({
-    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
-  });
+  const { baseUrl, close } = await createTestServer();
 
   try {
     const missingPos = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
@@ -493,17 +464,25 @@ test('draft generation remains non-blocking when duplicate lookup fails', async 
 });
 
 test('confirming a draft creates a word entry with IELTS fields', async () => {
-  const { baseUrl, close } = await createTestServer({
-    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
-  });
+  const { baseUrl, close } = await createTestServer();
 
   try {
     const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
       method: 'POST',
-      body: JSON.stringify({ word: 'coherent' }),
+      body: JSON.stringify({
+        word: 'coherent',
+        part_of_speech: 'adjective',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'adjective',
+          english_definition: 'Logical and consistent.',
+          chinese_meaning: '连贯的',
+        },
+      }),
     });
 
-    const { response, body } = await requestJson(baseUrl, `/api/vocab/drafts/${generated.data.id}/confirm`, {
+    const draftId = generated.data.cards[0].id;
+    const { response, body } = await requestJson(baseUrl, `/api/vocab/drafts/${draftId}/confirm`, {
       method: 'POST',
       body: JSON.stringify({ part_of_speech: 'adjective' }),
     });
@@ -517,17 +496,25 @@ test('confirming a draft creates a word entry with IELTS fields', async () => {
 });
 
 test('PUT /api/vocab/drafts/:id updates editable draft fields', async () => {
-  const { baseUrl, close } = await createTestServer({
-    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
-  });
+  const { baseUrl, close } = await createTestServer();
 
   try {
     const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
       method: 'POST',
-      body: JSON.stringify({ word: 'mitigate' }),
+      body: JSON.stringify({
+        word: 'mitigate',
+        part_of_speech: 'verb',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'verb',
+          english_definition: 'Make less severe.',
+          chinese_meaning: '缓解',
+        },
+      }),
     });
 
-    const { response, body } = await requestJson(baseUrl, `/api/vocab/drafts/${generated.data.id}`, {
+    const draftId = generated.data.cards[0].id;
+    const { response, body } = await requestJson(baseUrl, `/api/vocab/drafts/${draftId}`, {
       method: 'PUT',
       body: JSON.stringify({
         register: 'neutral',
@@ -544,22 +531,30 @@ test('PUT /api/vocab/drafts/:id updates editable draft fields', async () => {
 });
 
 test('DELETE /api/vocab/drafts/:id discards a saved draft', async () => {
-  const { baseUrl, close } = await createTestServer({
-    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
-  });
+  const { baseUrl, close } = await createTestServer();
 
   try {
     const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
       method: 'POST',
-      body: JSON.stringify({ word: 'discard' }),
+      body: JSON.stringify({
+        word: 'discard',
+        part_of_speech: 'verb',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'verb',
+          english_definition: 'Throw away.',
+          chinese_meaning: '丢弃',
+        },
+      }),
     });
 
-    const { response, body } = await requestJson(baseUrl, `/api/vocab/drafts/${generated.data.id}`, {
+    const draftId = generated.data.cards[0].id;
+    const { response, body } = await requestJson(baseUrl, `/api/vocab/drafts/${draftId}`, {
       method: 'DELETE',
     });
 
     assert.equal(response.status, 200);
-    assert.equal(body.data.deleted, generated.data.id);
+    assert.equal(body.data.deleted, draftId);
   } finally {
     await close();
   }
