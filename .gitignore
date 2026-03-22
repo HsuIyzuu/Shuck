@@ -3,3 +3,6 @@ dist/
 .env
 .DS_Store
 *.log
+shuck.db
+shuck.db-shm
+shuck.db-wal
