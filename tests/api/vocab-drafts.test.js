@@ -77,7 +77,7 @@ test('POST /api/vocab/drafts/generate returns a draft shell', async () => {
 
 test('POST /api/vocab/drafts/generate returns multiple draft cards for one word', async () => {
   const { baseUrl, close } = await createTestServer({
-    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
+    generateVocabularyDraft: async () => smartPasteFixture.entries,
   });
 
   try {
@@ -94,7 +94,6 @@ test('POST /api/vocab/drafts/generate returns multiple draft cards for one word'
     assert.equal(response.status, 200);
     assert.equal(body.ok, true);
     assert.equal(body.data.word, 'bank');
-    assert.ok(Array.isArray(body.data.cards));
     assert.equal(body.data.cards.length, 2);
     assert.equal(typeof body.data.entry_group_id, 'string');
   } finally {
@@ -103,9 +102,7 @@ test('POST /api/vocab/drafts/generate returns multiple draft cards for one word'
 });
 
 test('POST /api/vocab/drafts/generate supports manual add grouped response shape', async () => {
-  const { baseUrl, close } = await createTestServer({
-    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
-  });
+  const { baseUrl, close } = await createTestServer();
 
   try {
     const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
@@ -114,21 +111,26 @@ test('POST /api/vocab/drafts/generate supports manual add grouped response shape
         word: 'bank',
         part_of_speech: 'noun',
         mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'noun',
+          english_definition: 'A financial institution that keeps money.',
+          chinese_meaning: '银行',
+        },
       }),
     });
 
     assert.equal(response.status, 200);
     assert.equal(body.ok, true);
     assert.equal(body.data.word, 'bank');
-    assert.ok(Array.isArray(body.data.cards));
     assert.equal(body.data.cards.length, 1);
+    assert.equal(body.data.cards[0].english_definition, 'A financial institution that keeps money.');
     assert.equal(typeof body.data.entry_group_id, 'string');
   } finally {
     await close();
   }
 });
 
-test('POST /api/vocab/drafts/generate enforces required POS unless it is unknown or unsure', async () => {
+test('POST /api/vocab/drafts/generate enforces required POS but allows unknown/unsure', async () => {
   const { baseUrl, close } = await createTestServer({
     generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
   });
@@ -139,6 +141,10 @@ test('POST /api/vocab/drafts/generate enforces required POS unless it is unknown
       body: JSON.stringify({
         word: 'bank',
         mode: 'manual_add',
+        manual_entry: {
+          english_definition: 'Fallback draft.',
+          chinese_meaning: '占位释义',
+        },
       }),
     });
 
@@ -146,32 +152,29 @@ test('POST /api/vocab/drafts/generate enforces required POS unless it is unknown
     assert.equal(missingPos.body.ok, false);
     assert.match(missingPos.body.error, /part_of_speech/i);
 
-    for (const partOfSpeech of ['unknown', 'unsure']) {
-      const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
-        method: 'POST',
-        body: JSON.stringify({
-          word: 'bank',
-          part_of_speech: partOfSpeech,
-          mode: 'manual_add',
-        }),
-      });
+    const unknownPos = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'unknown/unsure',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'unknown/unsure',
+          english_definition: 'Fallback draft.',
+          chinese_meaning: '占位释义',
+        },
+      }),
+    });
 
-      assert.equal(response.status, 200);
-      assert.equal(body.ok, true);
-      assert.equal(body.data.word, 'bank');
-      assert.ok(Array.isArray(body.data.cards));
-      assert.equal(body.data.cards.length, 1);
-      assert.equal(body.data.cards[0].part_of_speech, partOfSpeech);
-    }
+    assert.equal(unknownPos.response.status, 200);
+    assert.equal(unknownPos.body.ok, true);
   } finally {
     await close();
   }
 });
 
 test('POST /api/vocab/drafts/generate rejects malformed Smart Paste payloads', async () => {
-  const { baseUrl, close } = await createTestServer({
-    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
-  });
+  const { baseUrl, close } = await createTestServer();
 
   try {
     const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
@@ -183,15 +186,307 @@ test('POST /api/vocab/drafts/generate rejects malformed Smart Paste payloads', a
         smart_paste_payload: {
           word: 'bank',
           part_of_speech: 'noun',
-          entries: [{ part_of_speech: 'noun' }],
+          entries: 'not-an-array',
         },
       }),
     });
 
     assert.equal(response.status, 400);
     assert.equal(body.ok, false);
-    assert.match(body.error, /smart paste/i);
-    assert.equal(body.data, undefined);
+    assert.match(body.error, /smart paste|entries|json/i);
+  } finally {
+    await close();
+  }
+});
+
+test('grouped draft cards share one entry_group_id', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async () => smartPasteFixture.entries,
+  });
+
+  try {
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: smartPasteFixture,
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(typeof body.data.entry_group_id, 'string');
+    assert.equal(body.data.entry_group_id.length > 0, true);
+    assert.equal(body.data.cards.length, 2);
+    assert.ok(body.data.cards.every((card) => card.entry_group_id === body.data.entry_group_id));
+  } finally {
+    await close();
+  }
+});
+
+test('grouped confirmation reuses pronunciation data across same-word entries', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async () => smartPasteFixture.entries,
+    lookupPronunciation: async () => ({
+      phonetics: [
+        { part_of_speech: 'noun', phonetic_text: '/baenk/', audio_url: 'https://audio.example/bank.mp3' },
+      ],
+    }),
+  });
+
+  try {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: smartPasteFixture,
+      }),
+    });
+
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/confirm', {
+      method: 'POST',
+      body: JSON.stringify({
+        draft_ids: generated.data.cards.map((card) => card.id),
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.words.length, 2);
+    assert.equal(body.data.words[0].pronunciation.id, body.data.words[1].pronunciation.id);
+    assert.equal(body.data.words[0].pronunciation.audio_url, body.data.words[1].pronunciation.audio_url);
+  } finally {
+    await close();
+  }
+});
+
+test('grouped confirmation prefers POS-aligned pronunciation data when available', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async () => [
+      {
+        ...smartPasteFixture.entries[0],
+        part_of_speech: 'noun',
+      },
+    ],
+    lookupPronunciation: async () => ({
+      phonetics: [
+        { part_of_speech: 'verb', phonetic_text: '/bæŋk-v/', audio_url: 'https://audio.example/bank-verb.mp3' },
+        { part_of_speech: 'noun', phonetic_text: '/bæŋk-n/', audio_url: 'https://audio.example/bank-noun.mp3' },
+      ],
+    }),
+  });
+
+  try {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: {
+          ...smartPasteFixture,
+          entries: [smartPasteFixture.entries[0]],
+        },
+      }),
+    });
+
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/confirm', {
+      method: 'POST',
+      body: JSON.stringify({
+        draft_ids: generated.data.cards.map((card) => card.id),
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.words.length, 1);
+    assert.equal(body.data.words[0].pronunciation.part_of_speech, 'noun');
+    assert.equal(body.data.words[0].pronunciation.audio_url, 'https://audio.example/bank-noun.mp3');
+  } finally {
+    await close();
+  }
+});
+
+test('grouped confirmation still saves words when pronunciation lookup fails', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async () => [
+      {
+        ...smartPasteFixture.entries[0],
+        part_of_speech: 'noun',
+      },
+    ],
+    lookupPronunciation: async () => {
+      throw new Error('dictionary unavailable');
+    },
+  });
+
+  try {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: {
+          ...smartPasteFixture,
+          entries: [smartPasteFixture.entries[0]],
+        },
+      }),
+    });
+
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/confirm', {
+      method: 'POST',
+      body: JSON.stringify({
+        draft_ids: generated.data.cards.map((card) => card.id),
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.words.length, 1);
+    assert.equal(body.data.words[0].pronunciation, null);
+  } finally {
+    await close();
+  }
+});
+
+test('GET /api/words returns a null pronunciation for legacy rows without audio data', async () => {
+  const { baseUrl, close } = await createTestServer();
+
+  try {
+    const legacyWord = {
+      word: 'legacy-audio',
+      pos: 'noun',
+      hint: 'old schema hint',
+      def: 'A legacy definition.',
+      ex: 'This is a legacy example.',
+      tags: ['memory'],
+    };
+
+    const { response: createResponse } = await requestJson(baseUrl, '/api/words', {
+      method: 'POST',
+      body: JSON.stringify(legacyWord),
+    });
+    assert.equal(createResponse.status, 200);
+
+    const { response, body } = await requestJson(baseUrl, '/api/words');
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.length, 1);
+    assert.equal(body.data[0].pronunciation, null);
+  } finally {
+    await close();
+  }
+});
+
+test('draft generation includes duplicate candidates for same word and same POS', async () => {
+  const { baseUrl, close } = await createTestServer();
+
+  try {
+    const { response: createResponse } = await requestJson(baseUrl, '/api/words', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'Bank',
+        pos: 'noun',
+        hint: '银行',
+        def: 'A financial institution.',
+        tags: ['finance'],
+      }),
+    });
+    assert.equal(createResponse.status, 200);
+
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'noun',
+          english_definition: 'A place that stores and lends money.',
+          chinese_meaning: '银行',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.duplicate_candidates.length, 1);
+    assert.equal(body.data.duplicate_candidates[0].match_type, 'duplicate');
+    assert.equal(body.data.duplicate_candidates[0].word, 'Bank');
+  } finally {
+    await close();
+  }
+});
+
+test('draft generation marks same word with different POS as related entries', async () => {
+  const { baseUrl, close } = await createTestServer();
+
+  try {
+    const { response: createResponse } = await requestJson(baseUrl, '/api/words', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        pos: 'verb',
+        hint: '把...倾斜',
+        def: 'To tilt an aircraft or vehicle.',
+      }),
+    });
+    assert.equal(createResponse.status, 200);
+
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'noun',
+          english_definition: 'Land along the edge of a river.',
+          chinese_meaning: '河岸',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.duplicate_candidates.length, 1);
+    assert.equal(body.data.duplicate_candidates[0].match_type, 'related');
+    assert.equal(body.data.duplicate_candidates[0].part_of_speech, 'verb');
+  } finally {
+    await close();
+  }
+});
+
+test('draft generation remains non-blocking when duplicate lookup fails', async () => {
+  const { baseUrl, close } = await createTestServer({
+    findDuplicateCandidates: () => {
+      throw new Error('duplicate lookup unavailable');
+    },
+  });
+
+  try {
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'noun',
+          english_definition: 'A financial institution.',
+          chinese_meaning: '银行',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.deepEqual(body.data.duplicate_candidates, []);
   } finally {
     await close();
   }

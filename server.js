@@ -8,10 +8,12 @@ const express = require('express');
 const Database = require('better-sqlite3');
 const cors = require('cors');
 const path = require('path');
+const { randomUUID } = require('node:crypto');
 
 const PORT = 3000;
 const DEFAULT_DB_PATH = path.join(__dirname, 'shuck.db');
 const OPENAI_API_URL = 'https://api.openai.com/v1/responses';
+const FREE_DICTIONARY_API_URL = 'https://api.dictionaryapi.dev/api/v2/entries/en';
 const DEFAULT_OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-5-mini';
 const WORD_RICH_COLUMNS = [
   ['part_of_speech', 'TEXT'],
@@ -24,7 +26,11 @@ const WORD_RICH_COLUMNS = [
   ['synonyms', 'TEXT'],
   ['notes', 'TEXT'],
   ['source', 'TEXT'],
+  ['pronunciation_id', 'INTEGER'],
   ['updated_at', 'TEXT'],
+];
+const VOCAB_DRAFT_SCHEMA_COLUMNS = [
+  ['entry_group_id', 'TEXT'],
 ];
 const VOCAB_DRAFT_FIELDS = [
   'word',
@@ -38,6 +44,7 @@ const VOCAB_DRAFT_FIELDS = [
   'collocations',
   'synonyms',
   'notes',
+  'tags',
 ];
 
 function safeJsonParse(value, fallback) {
@@ -62,6 +69,15 @@ function ensureColumns(db, tableName, columns) {
 
 function serializeWord(row) {
   const tags = Array.isArray(row.tags) ? row.tags : safeJsonParse(row.tags, []);
+  const pronunciation =
+    row.audio_url || row.phonetic_text || row.pronunciation_audio_url || row.pronunciation_phonetic_text
+      ? {
+          id: row.pronunciation_id ?? row.pronunciation_asset_id ?? null,
+          part_of_speech: row.pronunciation_part_of_speech || '',
+          phonetic_text: row.phonetic_text || row.pronunciation_phonetic_text || '',
+          audio_url: row.audio_url || row.pronunciation_audio_url || '',
+        }
+      : null;
 
   return {
     ...row,
@@ -79,6 +95,7 @@ function serializeWord(row) {
     synonyms: safeJsonParse(row.synonyms, []),
     notes: row.notes || '',
     source: row.source || '',
+    pronunciation,
     tags,
     updated_at: row.updated_at || row.added || null,
   };
@@ -89,6 +106,7 @@ function serializeDraft(row) {
 
   return {
     id: row.id,
+    entry_group_id: row.entry_group_id || null,
     word: row.word,
     context: row.context || '',
     ...payload,
@@ -106,6 +124,225 @@ function pickDraftFields(payload = {}) {
       .filter((field) => payload[field] !== undefined)
       .map((field) => [field, payload[field]])
   );
+}
+
+function normalizeDraftCard(input = {}, fallback = {}) {
+  const payload = {
+    ...pickDraftFields({
+      ...fallback,
+      ...input,
+    }),
+  };
+
+  return {
+    ...payload,
+    collocations: Array.isArray(payload.collocations) ? payload.collocations : [],
+    synonyms: Array.isArray(payload.synonyms) ? payload.synonyms : [],
+    tags: Array.isArray(payload.tags) ? payload.tags : [],
+  };
+}
+
+function validateSmartPastePayload(payload, entryWord) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return 'Smart Paste payload must be a JSON object.';
+  }
+
+  if (String(payload.word || '').trim() !== entryWord) {
+    return 'Smart Paste payload word must match the entry bar word.';
+  }
+
+  if (!Array.isArray(payload.entries) || payload.entries.length === 0) {
+    return 'Smart Paste payload entries must be a non-empty array.';
+  }
+
+  return null;
+}
+
+function buildGroupedDraftResponse(entryGroupId, word, partOfSpeech, cards, duplicateCandidates = []) {
+  return {
+    entry_group_id: entryGroupId,
+    word,
+    part_of_speech: partOfSpeech,
+    cards,
+    duplicate_candidates: duplicateCandidates,
+  };
+}
+
+function normalizeLookupWord(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function defaultFindDuplicateCandidates(db, { word, part_of_speech }) {
+  const normalizedWord = normalizeLookupWord(word);
+  const normalizedPos = normalizeLookupWord(part_of_speech);
+
+  if (!normalizedWord) {
+    return [];
+  }
+
+  const rows = db.prepare('SELECT * FROM words ORDER BY id DESC').all();
+
+  return rows
+    .filter((row) => normalizeLookupWord(row.word) === normalizedWord)
+    .map((row) => {
+      const serialized = serializeWord(row);
+      const candidatePos = normalizeLookupWord(serialized.part_of_speech);
+
+      return {
+        id: serialized.id,
+        word: serialized.word,
+        part_of_speech: serialized.part_of_speech,
+        english_definition: serialized.english_definition,
+        chinese_meaning: serialized.chinese_meaning,
+        tags: serialized.tags,
+        pronunciation: serialized.pronunciation,
+        match_type: candidatePos && normalizedPos && candidatePos === normalizedPos ? 'duplicate' : 'related',
+      };
+    });
+}
+
+async function lookupPronunciationWithFreeDictionary({ word }) {
+  const response = await fetch(`${FREE_DICTIONARY_API_URL}/${encodeURIComponent(word)}`);
+  if (!response.ok) {
+    throw new Error(`Dictionary request failed with status ${response.status}`);
+  }
+
+  const data = await response.json();
+  const entries = Array.isArray(data) ? data : [];
+  const phonetics = [];
+
+  for (const entry of entries) {
+    if (Array.isArray(entry.phonetics)) {
+      for (const phonetic of entry.phonetics) {
+        phonetics.push({
+          part_of_speech: '',
+          phonetic_text: phonetic.text || '',
+          audio_url: phonetic.audio || '',
+        });
+      }
+    }
+
+    if (Array.isArray(entry.meanings)) {
+      for (const meaning of entry.meanings) {
+        if (Array.isArray(entry.phonetics)) {
+          for (const phonetic of entry.phonetics) {
+            phonetics.push({
+              part_of_speech: meaning.partOfSpeech || '',
+              phonetic_text: phonetic.text || '',
+              audio_url: phonetic.audio || '',
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return { phonetics };
+}
+
+function normalizePronunciationLookupResult(result) {
+  const phonetics = Array.isArray(result?.phonetics) ? result.phonetics : [];
+  return phonetics
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => ({
+      part_of_speech: String(item.part_of_speech || '').trim(),
+      phonetic_text: String(item.phonetic_text || item.text || '').trim(),
+      audio_url: String(item.audio_url || item.audio || '').trim(),
+    }))
+    .filter((item) => item.audio_url || item.phonetic_text);
+}
+
+function normalizeAudioUrl(value) {
+  return String(value || '').trim();
+}
+
+function choosePronunciationForPos(phonetics, partOfSpeech) {
+  const normalizedPos = normalizeLookupWord(partOfSpeech);
+  const withAudio = phonetics.filter((item) => item.audio_url);
+  const source = withAudio.length ? withAudio : phonetics;
+
+  if (!source.length) {
+    return null;
+  }
+
+  const exact = source.find((item) => normalizeLookupWord(item.part_of_speech) === normalizedPos);
+  return exact || source[0];
+}
+
+function upsertPronunciation(db, { word, part_of_speech, phonetic_text, audio_url }) {
+  const normalizedUrl = normalizeAudioUrl(audio_url);
+  if (!normalizedUrl) {
+    return null;
+  }
+
+  const existing = db.prepare('SELECT * FROM pronunciations WHERE audio_url = ?').get(normalizedUrl);
+  if (existing) {
+    return existing;
+  }
+
+  const info = db.prepare(
+    `INSERT INTO pronunciations (word, part_of_speech, phonetic_text, audio_url)
+     VALUES (?, ?, ?, ?)`
+  ).run(word, part_of_speech || '', phonetic_text || '', normalizedUrl);
+
+  return db.prepare('SELECT * FROM pronunciations WHERE id = ?').get(info.lastInsertRowid);
+}
+
+function buildWordInsertPayload(existing, overrides = {}) {
+  const currentPayload = safeJsonParse(existing.draft_payload, {});
+  const nextPayload = {
+    ...currentPayload,
+    ...pickDraftFields(overrides),
+    collocations: overrides.collocations !== undefined
+      ? overrides.collocations
+      : (currentPayload.collocations || []),
+    synonyms: overrides.synonyms !== undefined
+      ? overrides.synonyms
+      : (currentPayload.synonyms || []),
+    word: currentPayload.word || existing.word,
+    context: currentPayload.context || existing.context || '',
+  };
+
+  return nextPayload;
+}
+
+function insertConfirmedWord(db, payload, tags, pronunciationId = null) {
+  const info = db.prepare(
+    `INSERT INTO words (
+      word, pos, hint, def, ex, tags,
+      part_of_speech, ielts_usage, register, chinese_meaning,
+      english_definition, example_sentence, collocations, synonyms,
+      notes, source, pronunciation_id, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+  ).run(
+    payload.word,
+    payload.part_of_speech || '',
+    payload.chinese_meaning || '',
+    payload.english_definition || '',
+    payload.example_sentence || '',
+    JSON.stringify(Array.isArray(tags) ? tags : []),
+    payload.part_of_speech || '',
+    payload.ielts_usage || '',
+    payload.register || '',
+    payload.chinese_meaning || '',
+    payload.english_definition || '',
+    payload.example_sentence || '',
+    JSON.stringify(Array.isArray(payload.collocations) ? payload.collocations : []),
+    JSON.stringify(Array.isArray(payload.synonyms) ? payload.synonyms : []),
+    payload.notes || '',
+    payload.source || payload.context || '',
+    pronunciationId
+  );
+
+  return db.prepare(
+    `SELECT words.*, pronunciations.id AS pronunciation_asset_id,
+            pronunciations.part_of_speech AS pronunciation_part_of_speech,
+            pronunciations.phonetic_text AS pronunciation_phonetic_text,
+            pronunciations.audio_url AS pronunciation_audio_url
+     FROM words
+     LEFT JOIN pronunciations ON pronunciations.id = words.pronunciation_id
+     WHERE words.id = ?`
+  ).get(info.lastInsertRowid);
 }
 
 async function createOpenAIResponse({ input, instructions, maxOutputTokens = 1000 }) {
@@ -186,6 +423,8 @@ function createApp(options = {}) {
   const {
     dbPath = DEFAULT_DB_PATH,
     generateVocabularyDraft = generateVocabularyDraftWithOpenAI,
+    findDuplicateCandidates,
+    lookupPronunciation = lookupPronunciationWithFreeDictionary,
   } = options;
   const app = express();
 
@@ -225,6 +464,15 @@ function createApp(options = {}) {
       updated_at   TEXT DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS pronunciations (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      word         TEXT NOT NULL,
+      part_of_speech TEXT DEFAULT '',
+      phonetic_text TEXT DEFAULT '',
+      audio_url    TEXT NOT NULL UNIQUE,
+      created_at   TEXT DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS expressions (
       id        INTEGER PRIMARY KEY AUTOINCREMENT,
       phrase    TEXT NOT NULL,
@@ -252,6 +500,7 @@ function createApp(options = {}) {
     );
   `);
   ensureColumns(db, 'words', WORD_RICH_COLUMNS);
+  ensureColumns(db, 'vocab_drafts', VOCAB_DRAFT_SCHEMA_COLUMNS);
 
   // ── Helper ───────────────────────────────────────────────────
   const ok  = (res, data) => res.json({ ok: true, data });
@@ -262,30 +511,101 @@ function createApp(options = {}) {
   // ============================================================
 
   app.post('/api/vocab/drafts/generate', async (req, res) => {
-    const { word, context = '' } = req.body;
+    const {
+      word,
+      context = '',
+      mode = 'generate',
+      part_of_speech,
+      smart_paste_payload,
+      manual_entry,
+    } = req.body;
     if (!word || !String(word).trim()) return err(res, 'word is required');
 
+    const normalizedWord = String(word).trim();
+    const normalizedContext = String(context || '').trim();
+    const normalizedPos = String(part_of_speech || '').trim();
+
+    if ((mode === 'smart_paste' || mode === 'manual_add') && !normalizedPos) {
+      return err(res, 'part_of_speech is required');
+    }
+
     try {
-      const draft = await generateVocabularyDraft({
-        word: String(word).trim(),
-        context: String(context || '').trim(),
+      let cardsToPersist = [];
+
+      if (mode === 'smart_paste') {
+        const smartPasteError = validateSmartPastePayload(smart_paste_payload, normalizedWord);
+        if (smartPasteError) return err(res, smartPasteError);
+
+        cardsToPersist = smart_paste_payload.entries.map((entry) =>
+          normalizeDraftCard(entry, {
+            word: normalizedWord,
+            context: normalizedContext,
+            part_of_speech: entry.part_of_speech || normalizedPos,
+          })
+        );
+      } else if (mode === 'manual_add') {
+        if (!manual_entry || typeof manual_entry !== 'object' || Array.isArray(manual_entry)) {
+          return err(res, 'Manual Add payload is required.');
+        }
+
+        cardsToPersist = [
+          normalizeDraftCard(manual_entry, {
+            word: normalizedWord,
+            context: normalizedContext,
+            part_of_speech: manual_entry.part_of_speech || normalizedPos,
+          }),
+        ];
+      } else {
+        const generatedDraft = await generateVocabularyDraft({
+          word: normalizedWord,
+          context: normalizedContext,
+        });
+
+        const generatedCards = Array.isArray(generatedDraft) ? generatedDraft : [generatedDraft];
+        cardsToPersist = generatedCards.map((draft) =>
+          normalizeDraftCard(draft, {
+            word: normalizedWord,
+            context: normalizedContext,
+            part_of_speech: draft.part_of_speech || normalizedPos,
+          })
+        );
+      }
+
+      const entryGroupId = randomUUID();
+      const insertDraft = db.prepare(
+        `INSERT INTO vocab_drafts (entry_group_id, word, context, draft_payload, status)
+         VALUES (?, ?, ?, ?, 'pending')`
+      );
+
+      const rows = cardsToPersist.map((payload) => {
+        const info = insertDraft.run(
+          entryGroupId,
+          payload.word || normalizedWord,
+          payload.context || normalizedContext,
+          JSON.stringify(payload)
+        );
+        return db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(info.lastInsertRowid);
       });
 
-      const payload = {
-        ...pickDraftFields(draft),
-        word: String(word).trim(),
-        context: String(context || '').trim(),
-        collocations: Array.isArray(draft.collocations) ? draft.collocations : [],
-        synonyms: Array.isArray(draft.synonyms) ? draft.synonyms : [],
-      };
+      const cards = rows.map(serializeDraft);
+      let duplicateCandidates = [];
+      try {
+        const finder = findDuplicateCandidates || ((params) => defaultFindDuplicateCandidates(db, params));
+        duplicateCandidates = finder({
+          word: normalizedWord,
+          part_of_speech: normalizedPos,
+          cards,
+        }) || [];
+      } catch {
+        duplicateCandidates = [];
+      }
 
-      const info = db.prepare(
-        `INSERT INTO vocab_drafts (word, context, draft_payload, status)
-         VALUES (?, ?, ?, 'pending')`
-      ).run(payload.word, payload.context, JSON.stringify(payload));
+      if (mode === 'generate' && cards.length === 1) {
+        ok(res, cards[0]);
+        return;
+      }
 
-      const row = db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(info.lastInsertRowid);
-      ok(res, serializeDraft(row));
+      ok(res, buildGroupedDraftResponse(entryGroupId, normalizedWord, normalizedPos, cards, duplicateCandidates));
     } catch (error) {
       err(res, `Draft generation failed: ${error.message}`, 500);
     }
@@ -331,45 +651,7 @@ function createApp(options = {}) {
     const existing = db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(req.params.id);
     if (!existing) return err(res, 'Draft not found', 404);
 
-    const currentPayload = safeJsonParse(existing.draft_payload, {});
-    const nextPayload = {
-      ...currentPayload,
-      ...pickDraftFields(req.body),
-      collocations: req.body.collocations !== undefined
-        ? req.body.collocations
-        : (currentPayload.collocations || []),
-      synonyms: req.body.synonyms !== undefined
-        ? req.body.synonyms
-        : (currentPayload.synonyms || []),
-      word: currentPayload.word || existing.word,
-      context: currentPayload.context || existing.context || '',
-    };
-
-    const info = db.prepare(
-      `INSERT INTO words (
-        word, pos, hint, def, ex, tags,
-        part_of_speech, ielts_usage, register, chinese_meaning,
-        english_definition, example_sentence, collocations, synonyms,
-        notes, source, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-    ).run(
-      nextPayload.word,
-      nextPayload.part_of_speech || '',
-      nextPayload.chinese_meaning || '',
-      nextPayload.english_definition || '',
-      nextPayload.example_sentence || '',
-      JSON.stringify(req.body.tags || []),
-      nextPayload.part_of_speech || '',
-      nextPayload.ielts_usage || '',
-      nextPayload.register || '',
-      nextPayload.chinese_meaning || '',
-      nextPayload.english_definition || '',
-      nextPayload.example_sentence || '',
-      JSON.stringify(Array.isArray(nextPayload.collocations) ? nextPayload.collocations : []),
-      JSON.stringify(Array.isArray(nextPayload.synonyms) ? nextPayload.synonyms : []),
-      nextPayload.notes || '',
-      nextPayload.source || nextPayload.context || ''
-    );
+    const nextPayload = buildWordInsertPayload(existing, req.body);
 
     db.prepare(
       `UPDATE vocab_drafts
@@ -377,8 +659,61 @@ function createApp(options = {}) {
        WHERE id = ?`
     ).run(JSON.stringify(nextPayload), req.params.id);
 
-    const row = db.prepare('SELECT * FROM words WHERE id = ?').get(info.lastInsertRowid);
+    const row = insertConfirmedWord(db, nextPayload, nextPayload.tags || req.body.tags || []);
     ok(res, serializeWord(row));
+  });
+
+  app.post('/api/vocab/drafts/confirm', async (req, res) => {
+    const draftIds = Array.isArray(req.body?.draft_ids) ? req.body.draft_ids : [];
+    if (!draftIds.length) return err(res, 'draft_ids is required');
+
+    const drafts = draftIds
+      .map((id) => db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(id))
+      .filter(Boolean);
+
+    if (drafts.length !== draftIds.length) {
+      return err(res, 'One or more drafts were not found', 404);
+    }
+
+    const word = drafts[0].word;
+    let pronunciationLookup = null;
+    try {
+      pronunciationLookup = normalizePronunciationLookupResult(
+        await lookupPronunciation({ word, drafts })
+      );
+    } catch {
+      pronunciationLookup = [];
+    }
+
+    const words = [];
+
+    for (const draft of drafts) {
+      const payload = buildWordInsertPayload(draft, req.body);
+      const selectedPronunciation = choosePronunciationForPos(
+        pronunciationLookup,
+        payload.part_of_speech
+      );
+      const pronunciationRecord = selectedPronunciation
+        ? upsertPronunciation(db, {
+            word: payload.word,
+            part_of_speech: selectedPronunciation.part_of_speech || payload.part_of_speech || '',
+            phonetic_text: selectedPronunciation.phonetic_text || '',
+            audio_url: selectedPronunciation.audio_url || '',
+          })
+        : null;
+
+      db.prepare(
+        `UPDATE vocab_drafts
+         SET status = 'confirmed', draft_payload = ?, updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(JSON.stringify(payload), draft.id);
+
+      words.push(
+        serializeWord(insertConfirmedWord(db, payload, payload.tags || req.body.tags || [], pronunciationRecord?.id || null))
+      );
+    }
+
+    ok(res, { words });
   });
 
   // ============================================================
