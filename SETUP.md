@@ -55,24 +55,24 @@ You will see packages downloading. This creates a `node_modules/` folder.
 
 ---
 
-## Step 4 — Set your Anthropic API key
+## Step 4 — Set your OpenAI API key
 
-The server needs your API key to call Claude for writing feedback.
-Get a free key at: https://console.anthropic.com
+The server needs your API key to call OpenAI for writing feedback and vocabulary draft generation.
+Get a key from: https://platform.openai.com/api-keys
 
 **Mac / Linux** — run this in Terminal before starting the server:
 ```
-export ANTHROPIC_API_KEY=your-key-here
+export OPENAI_API_KEY=your-key-here
 ```
 
 **Windows Command Prompt:**
 ```
-set ANTHROPIC_API_KEY=your-key-here
+set OPENAI_API_KEY=your-key-here
 ```
 
 **Windows PowerShell:**
 ```
-$env:ANTHROPIC_API_KEY="your-key-here"
+$env:OPENAI_API_KEY="your-key-here"
 ```
 
 Tip: To avoid setting it every time, add it to your shell profile (~/.zshrc or ~/.bashrc on Mac).

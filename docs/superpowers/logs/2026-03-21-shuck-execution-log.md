@@ -409,6 +409,38 @@ Final repository interpretation:
 - Remaining untracked runtime database files are intentionally ignored
 - The repository now contains the design spec, implementation plan, execution log, and incremental implementation commits
 
+### 2026-03-22 - Provider switched from Anthropic to OpenAI
+
+Task:
+
+- Replace Anthropic-backed draft generation and writing feedback with OpenAI-backed requests
+
+Files changed:
+
+- `server.js`
+- `public/index.html`
+- `SETUP.md`
+- `package-lock.json`
+
+What was changed:
+
+- Replaced the Anthropic draft generator with an OpenAI Responses API helper
+- Replaced the `/api/ai` Anthropic proxy with an OpenAI-backed implementation while preserving the frontend’s expected text shape
+- Changed environment variable guidance from `ANTHROPIC_API_KEY` to `OPENAI_API_KEY`
+- Updated setup instructions to point at the OpenAI API keys page
+- Updated frontend writing-error guidance to reference `OPENAI_API_KEY`
+
+Verification:
+
+- Searched for old Anthropic references in `server.js`, `public/index.html`, and `SETUP.md` and found none
+- Ran `npm test` under Node 20
+- Result: 6 tests passed, 0 failed
+
+Interpretation:
+
+- The project now uses OpenAI for both vocabulary draft generation and writing feedback
+- Runtime setup now depends on `OPENAI_API_KEY`
+
 ## Open Items
 
 - Commit final cleanup changes cleanly in git

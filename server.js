@@ -11,6 +11,8 @@ const path = require('path');
 
 const PORT = 3000;
 const DEFAULT_DB_PATH = path.join(__dirname, 'shuck.db');
+const OPENAI_API_URL = 'https://api.openai.com/v1/responses';
+const DEFAULT_OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-5-mini';
 const WORD_RICH_COLUMNS = [
   ['part_of_speech', 'TEXT'],
   ['ielts_usage', 'TEXT'],
@@ -106,13 +108,42 @@ function pickDraftFields(payload = {}) {
   );
 }
 
-async function generateVocabularyDraftWithAnthropic({ word, context = '' }) {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+async function createOpenAIResponse({ input, instructions, maxOutputTokens = 1000 }) {
+  const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
-    throw new Error('ANTHROPIC_API_KEY not set in environment');
+    throw new Error('OPENAI_API_KEY not set in environment');
   }
 
-  const system = [
+  const response = await fetch(OPENAI_API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: DEFAULT_OPENAI_MODEL,
+      instructions,
+      input,
+      max_output_tokens: maxOutputTokens,
+    }),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `OpenAI request failed with status ${response.status}`);
+  }
+
+  const data = await response.json();
+  const rawText = (data.output_text || '').trim();
+  if (!rawText) {
+    throw new Error('OpenAI returned an empty response.');
+  }
+
+  return rawText;
+}
+
+async function generateVocabularyDraftWithOpenAI({ word, context = '' }) {
+  const instructions = [
     'You generate concise IELTS vocabulary entry drafts.',
     'Return valid JSON only.',
     'Do not wrap the response in markdown.',
@@ -136,28 +167,10 @@ async function generateVocabularyDraftWithAnthropic({ word, context = '' }) {
     },
   };
 
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 1000,
-      system,
-      messages: [
-        {
-          role: 'user',
-          content: JSON.stringify(prompt),
-        },
-      ],
-    }),
+  const rawText = await createOpenAIResponse({
+    instructions,
+    input: JSON.stringify(prompt),
   });
-
-  const data = await response.json();
-  const rawText = (data.content || []).map((block) => block.text || '').join('').trim();
   const parsed = JSON.parse(rawText.replace(/```json|```/g, '').trim());
 
   return {
@@ -172,7 +185,7 @@ async function generateVocabularyDraftWithAnthropic({ word, context = '' }) {
 function createApp(options = {}) {
   const {
     dbPath = DEFAULT_DB_PATH,
-    generateVocabularyDraft = generateVocabularyDraftWithAnthropic,
+    generateVocabularyDraft = generateVocabularyDraftWithOpenAI,
   } = options;
   const app = express();
 
@@ -518,30 +531,26 @@ function createApp(options = {}) {
   });
 
   // ============================================================
-  // ANTHROPIC PROXY — keeps your API key secret on the server
+  // OPENAI PROXY — keeps your API key secret on the server
   // ============================================================
   app.post('/api/ai', async (req, res) => {
     const { system, messages, max_tokens } = req.body;
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) return err(res, 'ANTHROPIC_API_KEY not set in environment', 500);
 
     try {
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify({
-          model: 'claude-sonnet-4-20250514',
-          max_tokens: max_tokens || 1000,
-          system,
-          messages,
-        }),
+      const formattedMessages = (messages || []).map((message) => ({
+        role: message.role,
+        content: Array.isArray(message.content)
+          ? message.content
+          : [{ type: 'input_text', text: String(message.content || '') }],
+      }));
+
+      const outputText = await createOpenAIResponse({
+        instructions: system,
+        input: formattedMessages,
+        maxOutputTokens: max_tokens || 1000,
       });
-      const data = await response.json();
-      ok(res, data);
+
+      ok(res, { content: [{ text: outputText }] });
     } catch (e) {
       err(res, 'AI request failed: ' + e.message, 500);
     }

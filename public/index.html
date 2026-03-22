@@ -914,7 +914,7 @@ async function submitEssay(){
       </div>`;
     await DB.addSubmission({task:currentTask,topic,essay,scores:result});
   }catch(e){
-    area.innerHTML=`<div class="card" style="color:var(--accent)">Could not get feedback — make sure server.js is running and ANTHROPIC_API_KEY is set.</div>`;
+    area.innerHTML=`<div class="card" style="color:var(--accent)">Could not get feedback — make sure server.js is running and OPENAI_API_KEY is set.</div>`;
   }
   btn.disabled=false;
 }
