@@ -1,12 +1,12 @@
-# Verbly — Local Setup Guide
+# Shuck — Local Setup Guide
 
 ## Your folder structure
 
 ```
-verbly-backend/
+shuck/
   server.js          ← the backend (you have this)
   package.json       ← dependency list (you have this)
-  verbly.db          ← created automatically on first run
+  shuck.db           ← created automatically on first run
   public/
     index.html       ← the frontend (you have this)
 ```
@@ -30,16 +30,16 @@ You should see something like `v20.11.0`. If yes, Node.js is ready.
 
 In Terminal / Command Prompt:
 ```
-cd path/to/verbly-backend
+cd path/to/shuck
 ```
 
 For example, if you saved it to your Desktop:
 ```
 # Mac
-cd ~/Desktop/verbly-backend
+cd ~/Desktop/shuck
 
 # Windows
-cd C:\Users\YourName\Desktop\verbly-backend
+cd C:\Users\YourName\Desktop\shuck
 ```
 
 ---
@@ -87,8 +87,8 @@ node server.js
 
 You should see:
 ```
-✅ Verbly server running at http://localhost:3000
-   Database: verbly.db
+✅ Shuck server running at http://localhost:3000
+   Database: shuck.db
    Press Ctrl+C to stop
 ```
 
@@ -109,7 +109,7 @@ That's it! Your app is running locally with a real SQLite database.
 
 Every time you want to use the app:
 1. Open Terminal
-2. `cd path/to/verbly-backend`
+2. `cd path/to/shuck`
 3. `node server.js`
 4. Open http://localhost:3000
 
@@ -119,9 +119,9 @@ Press `Ctrl+C` in the terminal to stop the server.
 
 ## Your data
 
-All your words, expressions, writing submissions, and reading materials are saved in `verbly.db` — a single file on your computer.
+All your words, expressions, writing submissions, and reading materials are saved in `shuck.db` — a single file on your computer.
 
-To back it up, just copy `verbly.db` somewhere safe.
+To back it up, just copy `shuck.db` somewhere safe.
 
 ---
 

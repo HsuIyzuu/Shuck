@@ -1,5 +1,5 @@
 // ============================================================
-// Verbly — Local Backend Server
+// Shuck — Local Backend Server
 // Node.js + Express + SQLite (better-sqlite3)
 // Run: node server.js
 // ============================================================
@@ -10,7 +10,7 @@ const cors = require('cors');
 const path = require('path');
 
 const PORT = 3000;
-const DEFAULT_DB_PATH = path.join(__dirname, 'verbly.db');
+const DEFAULT_DB_PATH = path.join(__dirname, 'shuck.db');
 const WORD_RICH_COLUMNS = [
   ['part_of_speech', 'TEXT'],
   ['ielts_usage', 'TEXT'],
@@ -555,8 +555,8 @@ function createApp(options = {}) {
 if (require.main === module) {
   const app = createApp();
   app.listen(PORT, () => {
-    console.log(`\n✅ Verbly server running at http://localhost:${PORT}`);
-    console.log(`   Database: verbly.db`);
+    console.log(`\n✅ Shuck server running at http://localhost:${PORT}`);
+    console.log(`   Database: shuck.db`);
     console.log(`   Press Ctrl+C to stop\n`);
   });
 }

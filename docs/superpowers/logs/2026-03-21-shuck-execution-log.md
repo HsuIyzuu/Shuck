@@ -309,7 +309,38 @@ Interpretation:
 - The backend draft workflow foundation is in place
 - Next planned phase is product rename and frontend integration
 
+### 2026-03-22 - Task 5 visible rename completed
+
+Task:
+
+- Task 5: rename visible product references from `Verbly` to `Shuck`
+
+Files changed:
+
+- `package.json`
+- `public/index.html`
+- `server.js`
+- `SETUP.md`
+
+What was changed:
+
+- Renamed package metadata from `verbly-backend` to `shuck`
+- Renamed frontend document title and logo text to `Shuck`
+- Renamed visible backend startup copy to `Shuck`
+- Renamed default SQLite file path and visible setup references from `verbly.db` to `shuck.db`
+- Updated setup examples and folder naming guidance to use `shuck`
+
+Verification:
+
+- Ran `rg -n "Verbly|verbly" public/index.html server.js SETUP.md package.json`
+- Result: no matches
+
+Interpretation:
+
+- Task 5 is complete for the scoped, visible rename layer
+- API paths and unrelated internal identifiers were intentionally left unchanged
+
 ## Open Items
 
-- Commit Task 4 changes cleanly in git
-- Resume Task 5: rename visible product references from Verbly to Shuck
+- Commit Task 5 changes cleanly in git
+- Resume Task 6: extend the Vocabulary frontend with the same-style draft workflow

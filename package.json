@@ -1,7 +1,7 @@
 {
-  "name": "verbly-backend",
+  "name": "shuck",
   "version": "1.0.0",
-  "description": "Local backend for Verbly IELTS learning app",
+  "description": "Local backend for Shuck IELTS learning app",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
