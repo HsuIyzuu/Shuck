@@ -218,6 +218,34 @@ What was implemented:
 
 - Added `vocab_drafts` table creation
 - Added backward-safe rich vocabulary columns to `words`
+
+### 2026-03-23 - Vocabulary frontend refinement direction captured
+
+Task:
+
+- Record approved UI refinement decisions for the new Vocabulary `Input` flow before further implementation
+
+Files changed:
+
+- `docs/superpowers/specs/2026-03-22-shuck-vocabulary-input-lexicon-design.md`
+- `docs/superpowers/logs/2026-03-21-shuck-execution-log.md`
+
+What was captured:
+
+- `Build Your Vocabulary` becomes the main heading
+- the standalone description under the heading is removed
+- the Entry Bar carries the workflow sentence instead
+- `Smart Paste / Manual Add / Clear` move into a horizontal action row under POS
+- `Smart Paste` keeps comfortable spacing and no longer tries to visually compress the panel too aggressively
+- the prompt is copied via `Copy prompt` rather than shown inline in full
+- duplicate candidates become a compact sticky strip inside `Draft Review`
+- duplicate pronunciation badges must reflect real pronunciation data
+- `Draft Review` moves toward a two-column field layout
+- confirmed drafts should be physically deleted rather than retained as confirmed draft history
+
+Reason:
+
+- The implementation direction is now stable enough that these UI details should be preserved in docs before the next coding pass
 - Added word serialization that keeps legacy fields working while exposing richer normalized fields
 - Updated `GET /api/words` to return normalized rows
 - Updated `POST /api/words` and `PUT /api/words/:id` to return normalized rows

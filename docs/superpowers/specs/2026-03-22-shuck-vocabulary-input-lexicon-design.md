@@ -113,12 +113,19 @@ Rules:
 
 Behavior:
 
-- the UI shows a system-provided prompt template card
+- the UI provides a `Copy prompt` action rather than rendering the full prompt body inline
+- the copied prompt contains the fixed system template plus the current `Word: <word>` and `POS: <part_of_speech>`
 - the user pastes structured JSON produced to match that template
 - the system validates JSON shape and maps it into draft cards
 - parse failures return field-level or structure-level validation errors
 
 This keeps processing cost low and avoids broad natural-language parsing.
+
+The Vocabulary backend should not directly generate AI drafts for this flow. The product contract is:
+
+1. the user copies the template
+2. the user runs it in an external AI tool
+3. the user pastes the returned JSON into Shuck
 
 ### Manual Add
 
@@ -146,6 +153,57 @@ Behavior:
 - the user confirms selected cards in one action
 
 Each draft card represents one eventual saved entry, not one field block inside a larger compound word record.
+
+### Frontend Refinement Addendum
+
+The Input page should be refined for better legibility and better alignment with the current Shuck frontend, without introducing a new visual language.
+
+#### Header and Intro Copy
+
+- the main page title should be `Build Your Vocabulary`
+- the descriptive paragraph directly under the main title should be removed
+- the Entry Bar should carry the concise workflow sentence:
+  - `Route one word at a time, review one or more draft cards, then confirm them into Lexicon.`
+
+#### Entry Bar Layout
+
+- spacing between `word` and `part_of_speech` should be tighter than the current implementation
+- the part-of-speech dropdown arrow should sit slightly farther from the right edge and appear vertically centered
+- `Smart Paste`, `Manual Add`, and `Clear` should sit in one horizontal row below the `part_of_speech` control
+
+#### Smart Paste Panel Layout
+
+- do not intentionally narrow the `Prompt template` and `Structured JSON` modules
+- keep their horizontal footprint coordinated with the Entry Bar and surrounding layout so they do not feel visually disconnected
+- reduce obvious vertical waste, but do not compress the panel aggressively
+- preserve comfortable spacing between explanatory text, buttons, and text areas
+- add a `Clear` action for `Structured JSON`
+- the `Clear` action does not need to be anchored tightly to the section title as long as its placement is visually coherent
+
+#### Duplicate Strip
+
+- `Possible duplicates / related entries` should become a more space-efficient summary strip
+- it should be `sticky` within the Draft Review container rather than a global floating panel
+- it should use real pronunciation data when available and must not incorrectly show `No audio yet` for entries that already have audio or phonetic data
+
+#### Draft Review Layout and Lifecycle
+
+- Draft Review should use a more space-efficient two-column card editor
+- one column should prioritize compact fields:
+  - `word`
+  - `part_of_speech`
+  - `register`
+  - `synonyms`
+  - `tags`
+  - `chinese_meaning`
+- the other column should prioritize larger text fields:
+  - `english_definition`
+  - `ielts_usage`
+  - `example_sentence`
+  - `collocations`
+  - `notes`
+- after successful confirm, the confirmed draft records should be physically deleted rather than retained as confirmed draft history
+- the active Draft Review should clear those confirmed cards from both the UI and the backing draft table
 
 ## Duplicate and Multi-Sense Rules
 
