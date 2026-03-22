@@ -445,3 +445,256 @@ Interpretation:
 
 - Commit final cleanup changes cleanly in git
 - Use the finishing-a-development-branch workflow if we want a final branch-closeout pass
+
+### 2026-03-22 - Revised vocabulary implementation resumed in isolated worktree
+
+Task:
+
+- Resume execution against the revised `Input` / `Lexicon` spec and implementation plan
+
+Execution setup:
+
+- Created isolated worktree:
+  - `~/.config/superpowers/worktrees/Shuck/vocab-input-lexicon`
+- Baseline verified under Node `v20.20.1`
+- Ran `npm install`
+- Ran `npm test`
+
+Baseline result:
+
+- Request tests passed before new work began: `18 passed, 0 failed`
+- Implementation proceeded in the isolated worktree rather than `main`
+
+Process note:
+
+- Subagent-driven execution was attempted first
+- Implementer and reviewer subagents were unreliable in this environment and repeatedly stalled without producing usable code or timely review output
+- Work continued inline inside the isolated worktree to avoid blocking the implementation
+
+### 2026-03-22 - Revised Task 1 test contract completed
+
+Task:
+
+- Lock the new grouped-draft request contract in tests
+
+Files changed:
+
+- `tests/api/vocab-drafts.test.js`
+- `tests/fixtures/smart-paste-sample.json`
+
+Commit:
+
+- `32ea73e` - `test: define grouped draft request contract`
+
+What was implemented:
+
+- Added canonical Smart Paste JSON fixture for same-word multi-entry input
+- Added failing tests for:
+  - grouped draft generation response shape
+  - manual add grouped response shape
+  - required POS handling with `unknown/unsure`
+  - malformed Smart Paste payload validation
+
+Verification:
+
+- Ran `npm test -- --test-name-pattern="multiple draft cards|manual add|required POS|Smart Paste"` under Node 20
+- Result:
+  - tests failed for the expected missing grouped contract and validation behavior
+  - no unrelated harness or environment failures appeared
+
+### 2026-03-22 - Revised Task 2 schema and pronunciation persistence completed
+
+Task:
+
+- Add draft grouping persistence and pronunciation storage groundwork
+
+Files changed:
+
+- `server.js`
+- `tests/api/vocab-drafts.test.js`
+
+Commit:
+
+- `740c7f5` - `feat: add draft groups and pronunciation persistence`
+
+What was implemented:
+
+- Added `entry_group_id` support to `vocab_drafts`
+- Added `pronunciations` table with audio URL uniqueness
+- Added `pronunciation_id` support on `words`
+- Extended word serialization to expose `pronunciation`
+- Added tests for:
+  - shared `entry_group_id`
+  - pronunciation reuse expectations
+  - null pronunciation for legacy rows
+
+Verification:
+
+- Ran `npm test -- --test-name-pattern="entry_group_id|pronunciation|legacy rows|grouped draft cards|grouped confirmation"` under Node 20
+- Result:
+  - legacy pronunciation shape passed
+  - remaining failures moved to the expected later route layer
+
+Interpretation:
+
+- Data-model prerequisites are in place
+- Remaining failures were correctly narrowed to grouped route behavior
+
+### 2026-03-22 - Revised Task 3 grouped draft generation completed
+
+Task:
+
+- Refactor draft generation into grouped card flow for `smart_paste` and `manual_add`
+
+Files changed:
+
+- `server.js`
+- `tests/api/vocab-drafts.test.js`
+
+Commit:
+
+- `3f9e7d9` - `feat: support grouped vocabulary draft cards`
+
+What was implemented:
+
+- Added grouped response shape with:
+  - `entry_group_id`
+  - `word`
+  - `part_of_speech`
+  - `cards`
+  - `duplicate_candidates`
+- Added `smart_paste` mode with JSON validation
+- Added `manual_add` mode with shared grouped response shape
+- Preserved the older single-draft `generate` behavior for compatibility
+- Added per-card `entry_group_id` in serialized drafts
+
+Verification:
+
+- Ran `npm test -- --test-name-pattern="draft shell|multiple draft cards|manual add|required POS|Smart Paste|grouped draft cards"` under Node 20
+- Result: all targeted grouped-generation tests passed
+
+### 2026-03-22 - Revised Task 4 duplicate candidate surfacing completed
+
+Task:
+
+- Surface duplicate and related-entry candidates during draft generation without blocking the flow
+
+Files changed:
+
+- `server.js`
+- `tests/api/vocab-drafts.test.js`
+
+Commit:
+
+- `4605fde` - `feat: surface duplicate candidates in draft review`
+
+What was implemented:
+
+- Added normalized same-word candidate lookup against confirmed words
+- Tagged same word + same POS as `duplicate`
+- Tagged same word + different POS as `related`
+- Added injectable duplicate-candidate lookup path for tests
+- Kept lookup failures non-blocking by returning an empty candidate list
+
+Verification:
+
+- Ran `npm test -- --test-name-pattern="duplicate candidates|different POS as related|non-blocking"` under Node 20
+- Result: all targeted duplicate-candidate tests passed
+
+### 2026-03-22 - Revised Task 5 grouped confirmation and pronunciation lookup completed
+
+Task:
+
+- Confirm grouped draft cards and supplement pronunciation from Free Dictionary API
+
+Files changed:
+
+- `server.js`
+- `tests/api/vocab-drafts.test.js`
+- `SETUP.md`
+
+Commit:
+
+- `6981cc1` - `feat: confirm grouped drafts with pronunciation lookup`
+
+What was implemented:
+
+- Added `POST /api/vocab/drafts/confirm`
+- Added confirm-time pronunciation lookup integration
+- Added pronunciation normalization and POS-preference selection
+- Added audio URL deduplication and pronunciation record reuse
+- Allowed grouped confirmation to succeed even when pronunciation lookup fails
+- Updated setup docs to clarify that pronunciation lookup depends on `dictionaryapi.dev`, not OpenAI
+
+Verification:
+
+- Ran `npm test -- --test-name-pattern="grouped confirmation|POS-aligned pronunciation|pronunciation lookup fails|pronunciation data|confirming a draft"` under Node 20
+- Result: all targeted grouped-confirm tests passed
+
+### 2026-03-22 - Revised Task 6 frontend Input / Lexicon workflow completed
+
+Task:
+
+- Rebuild the Vocabulary frontend around `Input` and `Lexicon` while preserving the existing Shuck visual style
+
+Files changed:
+
+- `public/index.html`
+- `server.js`
+
+What was implemented:
+
+- Replaced the single inline vocabulary draft flow with same-level `Input` and `Lexicon` views
+- Added `Entry bar` with:
+  - `word`
+  - fixed required POS dropdown
+  - `Smart Paste`
+  - `Manual Add`
+- Added `Smart Paste` panel with prompt-template guidance and JSON input
+- Added `Manual Add` panel that feeds the same grouped draft structure
+- Added grouped `Draft review` rendering with:
+  - default-selected cards
+  - per-card edits
+  - per-card tags
+  - per-card discard
+  - unified confirm
+- Added duplicate-candidate summary block above draft review
+- Added Lexicon search while preserving tag-filter pills and independent word cards
+- Added pronunciation display on confirmed cards where available
+- Updated reading-mode word pickup to seed the new `Input` entry bar
+- Adjusted server draft payload handling so per-card tags survive grouped confirmation
+
+Verification:
+
+- Searched `public/index.html` for removed single-draft DOM/JS references and found none
+- Ran full backend request suite with `npm test` under Node 20
+- Result: `18 passed, 0 failed`
+
+### 2026-03-22 - Revised Task 7 smoke verification completed
+
+Task:
+
+- Perform smoke verification for the revised frontend and backend flow
+
+Commands run:
+
+- `node server.js` under Node 20
+- `curl -s http://localhost:3000 | rg -n "Input|Lexicon|Smart Paste|Possible duplicates|Your <em>vocabulary</em>"`
+- `curl -s http://localhost:3000/api/words`
+
+Outcomes:
+
+- Local server started successfully on `http://localhost:3000`
+- Homepage HTML contained the revised Vocabulary markers:
+  - `Input`
+  - `Lexicon`
+  - `Smart Paste`
+  - `Possible duplicates / related entries`
+- `GET /api/words` returned valid JSON:
+  - `{"ok":true,"data":[]}`
+
+Interpretation:
+
+- The revised frontend shell is being served by the local app
+- The revised backend API is reachable from the same running app
+- Request tests and minimal live smoke checks now both pass in the isolated worktree

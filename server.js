@@ -44,6 +44,7 @@ const VOCAB_DRAFT_FIELDS = [
   'collocations',
   'synonyms',
   'notes',
+  'tags',
 ];
 
 function safeJsonParse(value, fallback) {
@@ -137,6 +138,7 @@ function normalizeDraftCard(input = {}, fallback = {}) {
     ...payload,
     collocations: Array.isArray(payload.collocations) ? payload.collocations : [],
     synonyms: Array.isArray(payload.synonyms) ? payload.synonyms : [],
+    tags: Array.isArray(payload.tags) ? payload.tags : [],
   };
 }
 
@@ -318,7 +320,7 @@ function insertConfirmedWord(db, payload, tags, pronunciationId = null) {
     payload.chinese_meaning || '',
     payload.english_definition || '',
     payload.example_sentence || '',
-    JSON.stringify(tags || []),
+    JSON.stringify(Array.isArray(tags) ? tags : []),
     payload.part_of_speech || '',
     payload.ielts_usage || '',
     payload.register || '',
@@ -657,7 +659,7 @@ function createApp(options = {}) {
        WHERE id = ?`
     ).run(JSON.stringify(nextPayload), req.params.id);
 
-    const row = insertConfirmedWord(db, nextPayload, req.body.tags || []);
+    const row = insertConfirmedWord(db, nextPayload, nextPayload.tags || req.body.tags || []);
     ok(res, serializeWord(row));
   });
 
@@ -707,7 +709,7 @@ function createApp(options = {}) {
       ).run(JSON.stringify(payload), draft.id);
 
       words.push(
-        serializeWord(insertConfirmedWord(db, payload, req.body.tags || [], pronunciationRecord?.id || null))
+        serializeWord(insertConfirmedWord(db, payload, payload.tags || req.body.tags || [], pronunciationRecord?.id || null))
       );
     }
 
