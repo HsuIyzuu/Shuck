@@ -314,6 +314,60 @@ function createApp(options = {}) {
     ok(res, { deleted: Number(req.params.id) });
   });
 
+  app.post('/api/vocab/drafts/:id/confirm', (req, res) => {
+    const existing = db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(req.params.id);
+    if (!existing) return err(res, 'Draft not found', 404);
+
+    const currentPayload = safeJsonParse(existing.draft_payload, {});
+    const nextPayload = {
+      ...currentPayload,
+      ...pickDraftFields(req.body),
+      collocations: req.body.collocations !== undefined
+        ? req.body.collocations
+        : (currentPayload.collocations || []),
+      synonyms: req.body.synonyms !== undefined
+        ? req.body.synonyms
+        : (currentPayload.synonyms || []),
+      word: currentPayload.word || existing.word,
+      context: currentPayload.context || existing.context || '',
+    };
+
+    const info = db.prepare(
+      `INSERT INTO words (
+        word, pos, hint, def, ex, tags,
+        part_of_speech, ielts_usage, register, chinese_meaning,
+        english_definition, example_sentence, collocations, synonyms,
+        notes, source, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+    ).run(
+      nextPayload.word,
+      nextPayload.part_of_speech || '',
+      nextPayload.chinese_meaning || '',
+      nextPayload.english_definition || '',
+      nextPayload.example_sentence || '',
+      JSON.stringify(req.body.tags || []),
+      nextPayload.part_of_speech || '',
+      nextPayload.ielts_usage || '',
+      nextPayload.register || '',
+      nextPayload.chinese_meaning || '',
+      nextPayload.english_definition || '',
+      nextPayload.example_sentence || '',
+      JSON.stringify(Array.isArray(nextPayload.collocations) ? nextPayload.collocations : []),
+      JSON.stringify(Array.isArray(nextPayload.synonyms) ? nextPayload.synonyms : []),
+      nextPayload.notes || '',
+      nextPayload.source || nextPayload.context || ''
+    );
+
+    db.prepare(
+      `UPDATE vocab_drafts
+       SET status = 'confirmed', draft_payload = ?, updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(JSON.stringify(nextPayload), req.params.id);
+
+    const row = db.prepare('SELECT * FROM words WHERE id = ?').get(info.lastInsertRowid);
+    ok(res, serializeWord(row));
+  });
+
   // ============================================================
   // WORDS
   // ============================================================

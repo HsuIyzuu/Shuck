@@ -280,7 +280,36 @@ Interpretation:
 - Task 3 is complete
 - The remaining failure is exactly the next planned gap: Task 4 confirm route implementation
 
+### 2026-03-22 - Task 4 draft confirmation completed
+
+Task:
+
+- Task 4: implement draft confirmation and normalized confirmed-word responses
+
+Files changed:
+
+- `server.js`
+
+What was implemented:
+
+- Added `POST /api/vocab/drafts/:id/confirm`
+- Merged stored draft payload with request overrides before persisting
+- Inserted confirmed entries into `words` using both legacy and richer fields
+- Marked confirmed drafts as `confirmed`
+- Reused normalized word serialization for the confirm response
+
+Verification:
+
+- Ran `npm test -- --test-name-pattern='draft shell|editable draft|discards a saved draft|confirming|words'` under Node 20
+- Result: 6 tests passed, 0 failed
+
+Interpretation:
+
+- Tasks 1 through 4 are now green at the request-test level
+- The backend draft workflow foundation is in place
+- Next planned phase is product rename and frontend integration
+
 ## Open Items
 
-- Commit Task 3 changes cleanly in git
-- Resume Task 4: implement draft confirmation and normalized confirmed-word responses
+- Commit Task 4 changes cleanly in git
+- Resume Task 5: rename visible product references from Verbly to Shuck
