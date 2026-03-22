@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createTestServer } = require('../helpers/test-server');
+const smartPasteFixture = require('../fixtures/smart-paste-sample.json');
 
 function createMockDraft(word, context = '') {
   return {
@@ -69,6 +70,125 @@ test('POST /api/vocab/drafts/generate returns a draft shell', async () => {
     assert.equal(body.data.word, 'mitigate');
     assert.equal(body.data.register, 'formal');
     assert.deepEqual(body.data.collocations, ['mitigate effectively']);
+  } finally {
+    await close();
+  }
+});
+
+test('POST /api/vocab/drafts/generate returns multiple draft cards for one word', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async () => smartPasteFixture.entries,
+  });
+
+  try {
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: smartPasteFixture,
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.word, 'bank');
+    assert.equal(body.data.cards.length, 2);
+    assert.equal(typeof body.data.entry_group_id, 'string');
+  } finally {
+    await close();
+  }
+});
+
+test('POST /api/vocab/drafts/generate supports manual add grouped response shape', async () => {
+  const { baseUrl, close } = await createTestServer();
+
+  try {
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'noun',
+          english_definition: 'A financial institution that keeps money.',
+          chinese_meaning: '银行',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.word, 'bank');
+    assert.equal(body.data.cards.length, 1);
+    assert.equal(body.data.cards[0].english_definition, 'A financial institution that keeps money.');
+    assert.equal(typeof body.data.entry_group_id, 'string');
+  } finally {
+    await close();
+  }
+});
+
+test('POST /api/vocab/drafts/generate enforces required POS but allows unknown/unsure', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async ({ word, context }) => createMockDraft(word, context),
+  });
+
+  try {
+    const missingPos = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+      }),
+    });
+
+    assert.equal(missingPos.response.status, 400);
+    assert.equal(missingPos.body.ok, false);
+    assert.match(missingPos.body.error, /part_of_speech/i);
+
+    const unknownPos = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'unknown/unsure',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'unknown/unsure',
+          english_definition: 'Fallback draft.',
+          chinese_meaning: '占位释义',
+        },
+      }),
+    });
+
+    assert.equal(unknownPos.response.status, 200);
+    assert.equal(unknownPos.body.ok, true);
+  } finally {
+    await close();
+  }
+});
+
+test('POST /api/vocab/drafts/generate rejects malformed Smart Paste payloads', async () => {
+  const { baseUrl, close } = await createTestServer();
+
+  try {
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: {
+          word: 'bank',
+          part_of_speech: 'noun',
+          entries: 'not-an-array',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(body.ok, false);
+    assert.match(body.error, /smart paste|entries|json/i);
   } finally {
     await close();
   }

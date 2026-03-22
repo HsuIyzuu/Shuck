@@ -1,0 +1,28 @@
+{
+  "word": "bank",
+  "part_of_speech": "noun",
+  "entries": [
+    {
+      "part_of_speech": "noun",
+      "ielts_usage": "Useful in reading passages about finance.",
+      "register": "neutral",
+      "chinese_meaning": "银行",
+      "english_definition": "A financial institution that keeps and lends money.",
+      "example_sentence": "The bank approved her student loan.",
+      "collocations": ["bank account", "bank loan"],
+      "synonyms": ["financial institution"],
+      "notes": "Financial sense, not river bank."
+    },
+    {
+      "part_of_speech": "noun",
+      "ielts_usage": "Useful in geography or environment passages.",
+      "register": "neutral",
+      "chinese_meaning": "河岸",
+      "english_definition": "The land along the edge of a river.",
+      "example_sentence": "They sat on the grassy bank beside the river.",
+      "collocations": ["river bank"],
+      "synonyms": ["shore"],
+      "notes": "Physical-landform sense."
+    }
+  ]
+}
