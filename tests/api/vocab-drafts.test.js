@@ -388,6 +388,55 @@ test('grouped confirmation saves words and removes the confirmed draft rows', as
   }
 });
 
+test('GET /api/words includes pronunciation objects for confirmed rows with pronunciation assets', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async () => [
+      {
+        ...smartPasteFixture.entries[0],
+        part_of_speech: 'noun',
+      },
+    ],
+    lookupPronunciation: async () => ({
+      phonetics: [
+        { part_of_speech: 'noun', phonetic_text: '/bæŋk/', audio_url: 'https://audio.example/bank-noun.mp3' },
+      ],
+    }),
+  });
+
+  try {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: {
+          ...smartPasteFixture,
+          entries: [smartPasteFixture.entries[0]],
+        },
+      }),
+    });
+
+    const confirm = await requestJson(baseUrl, '/api/vocab/drafts/confirm', {
+      method: 'POST',
+      body: JSON.stringify({
+        draft_ids: generated.data.cards.map((card) => card.id),
+      }),
+    });
+
+    assert.equal(confirm.response.status, 200);
+
+    const { response, body } = await requestJson(baseUrl, '/api/words');
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.length, 1);
+    assert.equal(body.data[0].pronunciation.audio_url, 'https://audio.example/bank-noun.mp3');
+    assert.equal(body.data[0].pronunciation.phonetic_text, '/bæŋk/');
+  } finally {
+    await close();
+  }
+});
+
 test('GET /api/words returns a null pronunciation for legacy rows without audio data', async () => {
   const { baseUrl, close } = await createTestServer();
 
@@ -452,6 +501,59 @@ test('draft generation includes duplicate candidates for same word and same POS'
     assert.equal(body.data.duplicate_candidates.length, 1);
     assert.equal(body.data.duplicate_candidates[0].match_type, 'duplicate');
     assert.equal(body.data.duplicate_candidates[0].word, 'Bank');
+  } finally {
+    await close();
+  }
+});
+
+test('draft generation includes pronunciation details on duplicate candidates when assets exist', async () => {
+  const { baseUrl, close } = await createTestServer({
+    lookupPronunciation: async () => ({
+      phonetics: [
+        { part_of_speech: 'noun', phonetic_text: '/bæŋk/', audio_url: 'https://audio.example/bank-noun.mp3' },
+      ],
+    }),
+  });
+
+  try {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: {
+          ...smartPasteFixture,
+          entries: [smartPasteFixture.entries[0]],
+        },
+      }),
+    });
+
+    const draftIds = generated.data.cards.map((card) => card.id);
+    const confirm = await requestJson(baseUrl, '/api/vocab/drafts/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ draft_ids: draftIds }),
+    });
+    assert.equal(confirm.response.status, 200);
+
+    const { response, body } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'manual_add',
+        manual_entry: {
+          part_of_speech: 'noun',
+          english_definition: 'Another bank definition.',
+          chinese_meaning: '银行',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.duplicate_candidates.length, 1);
+    assert.equal(body.data.duplicate_candidates[0].pronunciation.audio_url, 'https://audio.example/bank-noun.mp3');
   } finally {
     await close();
   }

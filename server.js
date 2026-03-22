@@ -101,6 +101,18 @@ function serializeWord(row) {
   };
 }
 
+function selectWordsWithPronunciations(db, whereClause = '', params = []) {
+  return db.prepare(
+    `SELECT words.*, pronunciations.id AS pronunciation_asset_id,
+            pronunciations.part_of_speech AS pronunciation_part_of_speech,
+            pronunciations.phonetic_text AS pronunciation_phonetic_text,
+            pronunciations.audio_url AS pronunciation_audio_url
+     FROM words
+     LEFT JOIN pronunciations ON pronunciations.id = words.pronunciation_id
+     ${whereClause}`
+  ).all(...params);
+}
+
 function serializeDraft(row) {
   const payload = safeJsonParse(row.draft_payload, {});
 
@@ -180,7 +192,7 @@ function defaultFindDuplicateCandidates(db, { word, part_of_speech }) {
     return [];
   }
 
-  const rows = db.prepare('SELECT * FROM words ORDER BY id DESC').all();
+  const rows = selectWordsWithPronunciations(db, 'ORDER BY words.id DESC');
 
   return rows
     .filter((row) => normalizeLookupWord(row.word) === normalizedWord)
@@ -671,13 +683,13 @@ function createApp(options = {}) {
     let rows;
     if (tag && tag !== 'all') {
       // tags stored as JSON array string — filter in JS
-      rows = db.prepare('SELECT * FROM words ORDER BY id DESC').all()
+      rows = selectWordsWithPronunciations(db, 'ORDER BY words.id DESC')
                 .filter(w => {
                   try { return JSON.parse(w.tags || '[]').includes(tag); }
                   catch { return false; }
                 });
     } else {
-      rows = db.prepare('SELECT * FROM words ORDER BY id DESC').all();
+      rows = selectWordsWithPronunciations(db, 'ORDER BY words.id DESC');
     }
     ok(res, rows.map(serializeWord));
   });
