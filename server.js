@@ -644,15 +644,18 @@ function createApp(options = {}) {
           })
         : null;
 
-      db.prepare(
-        `UPDATE vocab_drafts
-         SET status = 'confirmed', draft_payload = ?, updated_at = datetime('now')
-         WHERE id = ?`
-      ).run(JSON.stringify(payload), draft.id);
-
       words.push(
-        serializeWord(insertConfirmedWord(db, payload, payload.tags || req.body.tags || [], pronunciationRecord?.id || null))
+        serializeWord(
+          insertConfirmedWord(
+            db,
+            payload,
+            payload.tags || req.body.tags || [],
+            pronunciationRecord?.id || null
+          )
+        )
       );
+
+      db.prepare('DELETE FROM vocab_drafts WHERE id = ?').run(draft.id);
     }
 
     ok(res, { words });

@@ -325,6 +325,69 @@ test('grouped confirmation still saves words when pronunciation lookup fails', a
   }
 });
 
+test('grouped confirmation saves words and removes the confirmed draft rows', async () => {
+  const { baseUrl, close } = await createTestServer({
+    generateVocabularyDraft: async () => smartPasteFixture.entries,
+    lookupPronunciation: async () => ({
+      phonetics: [
+        { part_of_speech: 'noun', phonetic_text: '/baenk/', audio_url: 'https://audio.example/bank.mp3' },
+      ],
+    }),
+  });
+
+  try {
+    const { body: generated } = await requestJson(baseUrl, '/api/vocab/drafts/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        word: 'bank',
+        part_of_speech: 'noun',
+        mode: 'smart_paste',
+        smart_paste_payload: smartPasteFixture,
+      }),
+    });
+
+    const draftIds = generated.data.cards.map((card) => card.id);
+
+    const { response: confirmResponse, body: confirmBody } = await requestJson(
+      baseUrl,
+      '/api/vocab/drafts/confirm',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          draft_ids: draftIds,
+        }),
+      }
+    );
+
+    assert.equal(confirmResponse.status, 200);
+    assert.equal(confirmBody.ok, true);
+    assert.equal(confirmBody.data.words.length, draftIds.length);
+    assert.ok(confirmBody.data.words.every((word) => word.pronunciation?.audio_url));
+
+    const { response: wordsResponse, body: wordsBody } = await requestJson(baseUrl, '/api/words');
+    assert.equal(wordsResponse.status, 200);
+    assert.equal(wordsBody.ok, true);
+    assert.equal(wordsBody.data.length, draftIds.length);
+
+    const { response: repeatResponse, body: repeatBody } = await requestJson(
+      baseUrl,
+      '/api/vocab/drafts/confirm',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          draft_ids: draftIds,
+        }),
+      }
+    );
+
+    assert.equal(repeatResponse.status, 404);
+    assert.equal(repeatBody.ok, false);
+    assert.match(repeatBody.error, /not found/i);
+  } finally {
+    await close();
+  }
+});
+
 test('GET /api/words returns a null pronunciation for legacy rows without audio data', async () => {
   const { baseUrl, close } = await createTestServer();
 
