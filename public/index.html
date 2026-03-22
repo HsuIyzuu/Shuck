@@ -616,6 +616,25 @@ function splitList(value){
   return String(value||'').split(',').map(v=>v.trim()).filter(Boolean);
 }
 
+function normalizeSmartPasteJson(raw){
+  return String(raw || '')
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/\uFF1A/g, ':')
+    .replace(/\uFF0C/g, ',')
+    .replace(/\u3000/g, ' ')
+    .replace(/\uFEFF/g, '')
+    .trim();
+}
+
+function parseSmartPasteJson(raw){
+  try{
+    return JSON.parse(normalizeSmartPasteJson(raw));
+  }catch(error){
+    throw new Error('Smart Paste JSON is invalid. If you pasted from another AI, make sure it returned raw JSON with standard quotes.');
+  }
+}
+
 function switchVocabView(view,el){
   vocabView=view;
   document.getElementById('vocab-input-view').style.display=view==='input'?'block':'none';
@@ -937,7 +956,7 @@ async function generateFromSmartPaste(){
   btn.disabled=true;
   setDraftStatus(`Parsing Smart Paste for "${entry.word}"...`);
   try{
-    const smartPastePayload=JSON.parse(document.getElementById('smart-paste-input').value.trim());
+    const smartPastePayload=parseSmartPasteJson(document.getElementById('smart-paste-input').value);
     const group=await DB.generateVocabDraft({
       ...entry,
       mode:'smart_paste',
