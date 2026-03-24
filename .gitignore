@@ -6,3 +6,4 @@ dist/
 shuck.db
 shuck.db-shm
 shuck.db-wal
+.worktrees/
