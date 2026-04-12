@@ -14,7 +14,39 @@
   --muted:  #8a8070;
   --border: #d4cfc2;
   --accent: #c84b2f;
+  --accent-hover: #a83d26;
+  --accent-soft: #fdf3f1;
+  --accent-shadow: rgba(200,75,47,.08);
   --accent2:#2e6b4f;
+  --accent2-hover: #235c43;
+  --ink-soft: #333333;
+  --surface-raised: rgba(255,255,255,.84);
+  --surface-raised-idle: rgba(255,255,255,.8);
+  --surface-cream-strong: rgba(237,233,220,.92);
+  --surface-cream-soft: rgba(237,233,220,.88);
+  --surface-paper-soft: rgba(245,241,232,.96);
+  --border-soft: rgba(212,207,194,.85);
+  --surface-card-soft: rgba(255,255,255,.78);
+  --status-progress-border: rgba(200,75,47,.38);
+  --status-progress-bg: rgba(253,243,241,.94);
+  --status-success-border: rgba(46,107,79,.35);
+  --status-success-bg: rgba(238,246,241,.96);
+  --status-error-border: rgba(200,75,47,.45);
+  --status-error-bg: rgba(252,240,238,.98);
+  --tag-pronunciation: #e74c3c;
+  --tag-pronunciation-soft: rgba(231,76,60,.12);
+  --tag-meaning: #e67e22;
+  --tag-meaning-soft: rgba(230,126,34,.12);
+  --tag-memory: #2980b9;
+  --tag-memory-soft: rgba(41,128,185,.12);
+  --tag-mastered: #27ae60;
+  --tag-mastered-soft: rgba(39,174,96,.12);
+  --space-xs: .25rem;
+  --space-sm: .5rem;
+  --space-md: .75rem;
+  --space-lg: 1rem;
+  --space-xl: 1.5rem;
+  --space-2xl: 2rem;
   --serif:  'Fraunces', Georgia, serif;
   --sans:   'DM Sans', sans-serif;
 }
@@ -44,11 +76,11 @@ nav {
 
 .btn { padding: 8px 22px; border-radius: 24px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; font-family: var(--sans); transition: all .2s; }
 .btn-primary { background: var(--accent); color: white; }
-.btn-primary:hover { background: #a83d26; }
+.btn-primary:hover { background: var(--accent-hover); }
 .btn-dark    { background: var(--ink); color: var(--paper); }
-.btn-dark:hover { background: #333; }
+.btn-dark:hover { background: var(--ink-soft); }
 .btn-green   { background: var(--accent2); color: white; }
-.btn-green:hover { background: #235c43; }
+.btn-green:hover { background: var(--accent2-hover); }
 .btn-outline { background: none; border: 1px solid var(--border); color: var(--ink); }
 .btn-outline:hover { border-color: var(--ink); }
 .btn-ghost   { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 5px 9px; border-radius: 8px; font-family: var(--sans); }
@@ -67,35 +99,81 @@ select { border-radius: 20px; cursor: pointer; }
 .subtabs { display: flex; gap: 4px; background: var(--cream); border-radius: 24px; padding: 4px; width: fit-content; margin-bottom: 1.5rem; }
 .subtab { padding: 6px 18px; border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; background: none; color: var(--muted); font-family: var(--sans); transition: all .2s; }
 .subtab.active { background: var(--ink); color: var(--paper); }
+.subtab[role="tab"] { appearance: none; -webkit-appearance: none; }
 
-.pill-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 1.4rem; align-items: center; }
+.pill-row { display: flex; gap: var(--space-sm); flex-wrap: wrap; align-items: center; }
 .pill { padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--sans); transition: all .2s; display: flex; align-items: center; gap: 5px; }
 .pill:hover { border-color: var(--ink); color: var(--ink); }
 .pill.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
 /* vocabulary */
-.word-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.word-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1.2rem 1.4rem; cursor: pointer; transition: all .2s; position: relative; overflow: hidden; }
-.word-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(200,75,47,.08); }
+.word-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); }
+.word-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1rem 1.1rem 1.15rem; cursor: pointer; transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease, opacity .24s ease; position: relative; overflow: hidden; }
+.word-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 4px 16px var(--accent-shadow); }
 .word-card.flipped .wfront { display: none; }
 .word-card.flipped .wback  { display: block; }
+.wfront { display:flex; flex-direction:column; min-height:100%; }
 .wback { display: none; }
 .word-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.word-copy { flex: 1 1 auto; min-width: 0; }
+.word-heading-line { display:flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .word-en   { font-family: var(--serif); font-size: 1.35rem; font-weight: 500; color: var(--ink); }
+.word-pronunciation-inline { display:inline-flex; align-items:center; gap:6px; }
 .word-pos  { font-size: 11px; color: var(--accent); font-weight: 500; text-transform: uppercase; letter-spacing: .06em; margin: 4px 0 6px; }
-.word-hint { font-size: 13px; color: var(--muted); }
+.word-hint { font-size: 13px; color: var(--muted); line-height: 1.6; }
 .word-def  { font-size: 14px; color: var(--ink); line-height: 1.6; margin-bottom: 8px; }
 .word-ex   { font-size: 13px; color: var(--muted); font-style: italic; line-height: 1.5; border-left: 3px solid var(--accent); padding-left: 10px; }
-.flip-hint { font-size: 10px; color: var(--border); position: absolute; bottom: 8px; right: 12px; }
+.word-detail-stack { display:grid; gap: 10px; margin-top: 10px; }
+.flip-hint { font-size: 10px; color: var(--border); }
 .word-actions { display: flex; gap: 5px; align-items: center; flex-shrink: 0; }
-.speak-btn { background: none; border: none; cursor: pointer; padding: 3px 5px; border-radius: 6px; color: var(--muted); font-size: 14px; transition: color .15s; }
+.word-footer-row { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:auto; padding-top: 14px; padding-bottom: 2px; }
+.speak-btn { background: none; border: none; cursor: pointer; min-width: 30px; min-height: 30px; padding: 6px; border-radius: 8px; color: var(--muted); font-size: 14px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; transition: color .15s, background-color .15s; }
 .speak-btn:hover { color: var(--accent); }
+.speak-btn:focus-visible,
+.btn-ghost:focus-visible,
+.tag-dot-btn:focus-visible,
+.subtab:focus-visible,
+.tag-pick-btn:focus-visible,
+.word-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tag-dots { display: flex; gap: 4px; }
+.tag-dot-btn {
+  border: none;
+  background: none;
+  cursor: pointer;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 6px;
+  margin: -6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .tag-dot { width: 9px; height: 9px; border-radius: 50%; cursor: pointer; transition: transform .15s; border: 1.5px solid transparent; }
-.tag-dot:hover { transform: scale(1.3); }
+.tag-dot-btn:hover .tag-dot { transform: scale(1.3); }
 .tag-dot.on { border-color: rgba(0,0,0,.22); transform: scale(1.15); }
 .tag-badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
 .tag-badge  { font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+.tag-badge-tone { background: var(--tag-color-soft); color: var(--tag-color); }
+.tag-badge-neutral { background: var(--cream); color: var(--ink); }
+.tag-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tag-color);
+  display: inline-block;
+  flex: 0 0 auto;
+}
+.tag-filter-swatch {
+  width: 7px;
+  height: 7px;
+}
+.tag-dot {
+  background: var(--tag-color);
+}
+.tag-dot.is-muted {
+  opacity: .24;
+}
 .draft-grid { display:grid; grid-template-columns: 1.2fr .8fr; gap: 12px; }
 .draft-stack { display:grid; gap: 10px; }
 .inline-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
@@ -103,11 +181,45 @@ select { border-radius: 20px; cursor: pointer; }
 .draft-meta { display:flex; gap:8px; flex-wrap:wrap; margin-top: 10px; }
 .mini-chip { font-size:10px; padding:3px 9px; border-radius: 999px; background: var(--cream); color: var(--muted); font-weight:500; }
 .vocab-title { margin-bottom: 1.1rem; }
-.entry-layout { display:grid; grid-template-columns: 1.15fr .85fr; gap: 12px; align-items: start; }
+.entry-layout { display:grid; grid-template-columns: minmax(0, 1.25fr) minmax(240px, .75fr); gap: 14px; align-items: start; }
 .entry-fields { display:grid; grid-template-columns: minmax(0, 1.2fr) minmax(220px, .8fr); gap: 10px; align-items: end; }
-.entry-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top: 10px; }
+.entry-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top: 12px; }
 .entry-copy { font-size: 13px; line-height: 1.8; color: var(--ink); margin-bottom: 4px; }
-.entry-status { margin-top: 10px; }
+.entry-shell { display:grid; gap: 12px; }
+.entry-core { display:grid; gap: 12px; }
+.entry-aside {
+  display:grid;
+  gap: 12px;
+  padding: 1.2rem 1.25rem;
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-cream-soft), var(--surface-paper-soft));
+  border: 1px solid var(--border-soft);
+}
+.entry-note { font-size: 12px; line-height: 1.75; color: var(--muted); }
+.status-banner {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 1rem;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  transition: border-color .2s ease, background .2s ease, transform .2s ease;
+}
+.status-banner.is-idle { background: var(--surface-raised-idle); }
+.status-banner.is-progress { border-color: var(--status-progress-border); background: var(--status-progress-bg); }
+.status-banner.is-success { border-color: var(--status-success-border); background: var(--status-success-bg); }
+.status-banner.is-error { border-color: var(--status-error-border); background: var(--status-error-bg); }
+.status-badge {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.status-text { font-size: 13px; line-height: 1.7; color: var(--ink); }
 .vocab-select {
   appearance: none;
   -webkit-appearance: none;
@@ -117,59 +229,143 @@ select { border-radius: 20px; cursor: pointer; }
     linear-gradient(45deg, transparent 50%, var(--muted) 50%),
     linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position:
-    calc(100% - 22px) calc(50% - 2px),
-    calc(100% - 16px) calc(50% - 2px);
+    calc(100% - 24px) calc(50% - 2px),
+    calc(100% - 18px) calc(50% - 2px);
   background-size: 6px 6px, 6px 6px;
   background-repeat: no-repeat;
 }
+.composer-card { border-radius: 18px; }
 .smart-paste-grid { display:grid; grid-template-columns: minmax(240px, .75fr) minmax(0, 1.25fr); gap: 14px; align-items: start; }
 .smart-paste-aside { display:grid; gap: 12px; align-content: start; }
 .panel-intro { font-size: 13px; line-height: 1.75; color: var(--ink); }
 .panel-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 .draft-review-shell { display:grid; gap: 14px; }
-.duplicate-strip {
+.draft-review-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, .78fr) minmax(0, 1.22fr);
+  gap: 16px;
+  align-items: start;
+}
+.draft-review-aside {
+  position: sticky;
+  top: 96px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.draft-review-main { min-width: 0; }
+.duplicate-summary {
   display:grid;
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: linear-gradient(180deg, rgba(237,233,220,.92), rgba(245,241,232,.96));
-  position: sticky;
-  top: 84px;
-  z-index: 3;
-  backdrop-filter: blur(6px);
+  background: linear-gradient(180deg, var(--surface-cream-strong), var(--surface-paper-soft));
 }
-.duplicate-strip-header { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
-.duplicate-strip-copy { font-size: 12px; color: var(--muted); line-height: 1.6; max-width: 520px; }
-.duplicate-list { display:grid; gap: 8px; }
+.duplicate-summary-head { display:grid; gap:8px; }
+.duplicate-summary-copy { font-size: 12px; color: var(--muted); line-height: 1.6; }
+.duplicate-summary-inline { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom: 6px; }
+.duplicate-list {
+  display:grid;
+  gap: 8px;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
 .duplicate-item {
   display:grid;
-  grid-template-columns: minmax(0, 1.1fr) auto;
+  grid-template-columns: 1fr;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid rgba(212,207,194,.85);
+  border: 1px solid var(--border-soft);
   border-radius: 12px;
-  background: rgba(255,255,255,.78);
+  background: var(--surface-card-soft);
 }
 .duplicate-main { min-width: 0; }
 .duplicate-topline { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
 .duplicate-word { font-family: var(--serif); font-size: 1rem; font-weight: 500; color: var(--ink); }
-.duplicate-summary { font-size: 12px; color: var(--ink); line-height: 1.55; margin-top: 5px; }
+.duplicate-item-summary { font-size: 12px; color: var(--ink); line-height: 1.55; margin-top: 5px; }
 .duplicate-meta { display:flex; gap:6px; flex-wrap:wrap; margin-top: 7px; }
-.duplicate-side { display:grid; gap:6px; justify-items:end; align-content:start; text-align:right; }
-.duplicate-audio { font-size: 11px; color: var(--muted); }
-.duplicate-audio.ready { color: var(--accent2); }
-.draft-card { margin-top: 14px; }
-.draft-card-header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom: 12px; }
+.draft-card { margin-top: 12px; padding: 1.2rem 1.25rem 1.25rem; }
+.draft-card-header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom: 10px; }
 .draft-card-title { display:grid; gap: 2px; }
 .draft-card-kicker { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 500; }
-.draft-editor-grid { display:grid; grid-template-columns: minmax(220px, .8fr) minmax(0, 1.2fr); gap: 14px; }
+.draft-card-word { font-family: var(--serif); font-size: 1.15rem; font-weight: 500; line-height: 1.2; }
+.draft-card-toggle { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); }
+.draft-editor-grid { display:grid; grid-template-columns: minmax(180px, .6fr) minmax(0, 1.4fr); gap: 14px; }
 .draft-editor-compact,
 .draft-editor-long { display:grid; gap: 10px; align-content:start; }
 .draft-editor-compact textarea,
-.draft-editor-long textarea { min-height: 96px; }
-.draft-editor-long .notes-field textarea { min-height: 124px; }
-
+.draft-editor-long textarea { min-height: 90px; }
+.draft-editor-long .notes-field textarea { min-height: 112px; }
+.manual-add-grid { margin-top: 4px; }
+.lexicon-shell { display:grid; gap: var(--space-xl); }
+.lexicon-intro {
+  display: grid;
+  gap: var(--space-md);
+}
+.lexicon-kicker {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  font-weight: 500;
+}
+.lexicon-title-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  align-items: end;
+  flex-wrap: wrap;
+}
+.lexicon-title {
+  font-family: var(--serif);
+  font-size: 1.55rem;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.lexicon-controls {
+  display: grid;
+  gap: var(--space-lg);
+}
+.lexicon-toolbar {
+  display:grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  align-items:end;
+}
+.lexicon-results {
+  display: grid;
+  gap: var(--space-lg);
+}
+.lexicon-results-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  align-items: end;
+  flex-wrap: wrap;
+}
+.lexicon-results-title {
+  display: grid;
+  gap: var(--space-xs);
+}
+.lexicon-results-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  font-weight: 500;
+}
+.lexicon-results-copy {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+.lexicon-filter-band {
+  display: grid;
+  gap: var(--space-sm);
+}
 /* modal */
 .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(26,24,20,.45); z-index: 200; align-items: center; justify-content: center; }
 .modal-overlay.open { display: flex; }
@@ -180,18 +376,35 @@ select { border-radius: 20px; cursor: pointer; }
 .tag-picker { display: flex; gap: 8px; flex-wrap: wrap; }
 .tag-pick-btn { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border); cursor: pointer; font-size: 12px; font-weight: 500; background: none; font-family: var(--sans); color: var(--muted); transition: all .15s; }
 .tag-pick-btn:hover { border-color: var(--ink); color: var(--ink); }
-.tag-pick-btn.sel { color: white; border-color: transparent; }
+.tag-pick-btn.sel { color: white; border-color: transparent; background: var(--tag-color); }
+.word-delete-btn { color: var(--border); }
+.word-delete-btn:hover { color: var(--accent); }
 .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 1.4rem; }
 
 /* listening */
 .listen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.listen-title { margin-bottom: 1rem; }
+.listen-expression-panel { display: grid; gap: 14px; }
+.listen-expression-filters { margin-bottom: 6px; }
 .col-label { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 500; margin-bottom: 8px; }
-.expr-item { padding: 11px 0; border-bottom: 1px solid var(--cream); }
+.expr-item { padding: 15px 0; border-bottom: 1px solid var(--cream); }
 .expr-item:last-child { border-bottom: none; }
 .expr-phrase { font-size: 14px; font-weight: 500; color: var(--ink); }
-.expr-note   { font-size: 12px; color: var(--muted); margin-top: 3px; }
-.expr-meta   { display: flex; gap: 5px; margin-top: 5px; }
+.expr-note   { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.65; }
+.expr-meta   { display: flex; gap: 5px; margin-top: 8px; }
 .expr-tag    { font-size: 10px; padding: 2px 9px; border-radius: 10px; background: var(--cream); color: var(--muted); font-weight: 500; }
+.diff-output { line-height: 2.2; font-size: 14px; }
+.diff-line { margin-bottom: 8px; }
+.diff-line:last-child { margin-bottom: 0; }
+.diff-output-detailed { line-height: 2.5; }
+.diff-pair { display: inline-flex; gap: 4px; align-items: baseline; flex-wrap: wrap; margin-right: 4px; }
+.diff-change { display: inline-flex; gap: 4px; align-items: baseline; flex-wrap: wrap; }
+.diff-kind { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 2px; }
+.diff-arrow { color: var(--muted); }
+.diff-empty { color: var(--muted); font-size: 12px; }
+.diff-view-controls { display:flex; gap:6px; margin-top:12px; margin-bottom:6px; }
+.diff-view-btn { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-size: 12px; cursor: pointer; font-family: var(--sans); }
+.diff-view-btn.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .diff-added   { background: #d4edda; color: #155724; border-radius: 3px; padding: 0 2px; }
 .diff-removed { background: #f8d7da; color: #721c24; border-radius: 3px; padding: 0 2px; text-decoration: line-through; }
 
@@ -228,8 +441,11 @@ select { border-radius: 20px; cursor: pointer; }
 @media(max-width:620px) {
   nav { padding: 1rem; flex-wrap: wrap; gap: 8px; }
   .section { padding: 1.5rem 1rem; }
-  .word-grid, .listen-grid, .topic-grid, .score-grid, .draft-grid, .entry-layout, .entry-fields, .smart-paste-grid, .draft-editor-grid, .duplicate-item { grid-template-columns: 1fr; }
-  .duplicate-side { justify-items:start; text-align:left; }
+  .word-grid, .listen-grid, .topic-grid, .score-grid, .draft-grid, .entry-layout, .entry-fields, .smart-paste-grid, .draft-editor-grid, .duplicate-item, .lexicon-toolbar { grid-template-columns: 1fr; }
+  .draft-review-layout { grid-template-columns: 1fr; }
+  .draft-review-aside { position: static; top: auto; }
+  .lexicon-title-row,
+  .lexicon-results-head { align-items: start; }
 }
 </style>
 </head>
@@ -247,15 +463,15 @@ select { border-radius: 20px; cursor: pointer; }
     <div class="form-row">
       <label class="form-label">Tags</label>
       <div class="tag-picker">
-        <button class="tag-pick-btn" data-tag="pronunciation" onclick="toggleTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#e74c3c;display:inline-block"></span>Pronunciation</button>
-        <button class="tag-pick-btn" data-tag="meaning"       onclick="toggleTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#e67e22;display:inline-block"></span>Meaning confused</button>
-        <button class="tag-pick-btn" data-tag="memory"        onclick="toggleTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#2980b9;display:inline-block"></span>Hard to remember</button>
-        <button class="tag-pick-btn" data-tag="mastered"      onclick="toggleTag(this)"><span style="width:8px;height:8px;border-radius:50%;background:#27ae60;display:inline-block"></span>Mastered</button>
+        <button type="button" class="tag-pick-btn" data-tag="pronunciation" aria-pressed="false" aria-label="Pronunciation, not selected" style="--tag-color:var(--tag-pronunciation)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Pronunciation</button>
+        <button type="button" class="tag-pick-btn" data-tag="meaning" aria-pressed="false" aria-label="Meaning confused, not selected" style="--tag-color:var(--tag-meaning)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Meaning confused</button>
+        <button type="button" class="tag-pick-btn" data-tag="memory" aria-pressed="false" aria-label="Hard to remember, not selected" style="--tag-color:var(--tag-memory)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Hard to remember</button>
+        <button type="button" class="tag-pick-btn" data-tag="mastered" aria-pressed="false" aria-label="Mastered, not selected" style="--tag-color:var(--tag-mastered)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Mastered</button>
       </div>
     </div>
     <div class="modal-actions">
-      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="saveWord()">Save word</button>
+      <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="saveWord()">Save word</button>
     </div>
   </div>
 </div>
@@ -264,26 +480,46 @@ select { border-radius: 20px; cursor: pointer; }
 <nav>
   <div class="logo">Sh<span>uck</span></div>
   <div class="nav-tabs">
-    <button class="tab active" onclick="showTab('vocab',this)">Vocabulary</button>
-    <button class="tab" onclick="showTab('listening',this)">Listening</button>
-    <button class="tab" onclick="showTab('reading',this)">Reading</button>
-    <button class="tab" onclick="showTab('writing',this)">Writing</button>
+    <button type="button" class="tab active" onclick="showTab('vocab',this)">Vocabulary</button>
+    <button type="button" class="tab" onclick="showTab('listening',this)">Listening</button>
+    <button type="button" class="tab" onclick="showTab('reading',this)">Reading</button>
+    <button type="button" class="tab" onclick="showTab('writing',this)">Writing</button>
   </div>
 </nav>
 
 <!-- VOCABULARY -->
 <div class="section active" id="sec-vocab">
   <div class="section-title vocab-title">Build Your <em>Vocabulary</em></div>
-  <div class="subtabs">
-    <button class="subtab active" onclick="switchVocabView('input',this)">Input</button>
-    <button class="subtab" onclick="switchVocabView('lexicon',this)">Lexicon</button>
+  <div class="subtabs" role="tablist" aria-label="Vocabulary views">
+    <button
+      type="button"
+      class="subtab active"
+      id="vocab-input-tab"
+      role="tab"
+      aria-selected="true"
+      aria-controls="vocab-input-view"
+      tabindex="0"
+      onclick="switchVocabView('input',this)"
+      onkeydown="handleVocabTabKeydown(event,'input')"
+    >Input</button>
+    <button
+      type="button"
+      class="subtab"
+      id="vocab-lexicon-tab"
+      role="tab"
+      aria-selected="false"
+      aria-controls="vocab-lexicon-view"
+      tabindex="-1"
+      onclick="switchVocabView('lexicon',this)"
+      onkeydown="handleVocabTabKeydown(event,'lexicon')"
+    >Lexicon</button>
   </div>
 
-  <div id="vocab-input-view">
+  <div id="vocab-input-view" role="tabpanel" aria-labelledby="vocab-input-tab" aria-hidden="false">
     <div class="card">
       <div class="card-label">Entry bar</div>
       <div class="entry-layout">
-        <div>
+        <div class="entry-shell">
           <div class="entry-fields">
             <div>
               <label class="form-label">Word</label>
@@ -309,17 +545,24 @@ select { border-radius: 20px; cursor: pointer; }
             <button class="btn btn-outline" onclick="resetDraftComposer()">Clear</button>
           </div>
         </div>
-        <div class="card" style="margin-bottom:0;background:var(--cream)">
-          <div class="card-label">Workflow</div>
+        <div class="entry-aside">
+          <div class="card-label" style="margin-bottom:0">Workflow</div>
           <div class="entry-copy">
             Route one word at a time, review one or more draft cards, then confirm them into Lexicon.
           </div>
-          <div class="status-note entry-status" id="draft-status">No active draft group yet.</div>
+          <div class="entry-note">Use Input as the calm setup surface, then switch to denser review once draft cards appear.</div>
         </div>
       </div>
     </div>
 
-    <div class="card" id="smart-paste-panel" style="display:none">
+    <div class="status-banner is-idle" id="draft-status-banner" role="status" aria-live="polite" aria-atomic="true">
+      <div>
+        <div class="status-badge" id="draft-status-label">Status</div>
+        <div class="status-text" id="draft-status">No active draft group yet.</div>
+      </div>
+    </div>
+
+    <div class="card composer-card" id="smart-paste-panel" style="display:none">
       <div class="card-label">Smart Paste</div>
       <div class="smart-paste-grid">
         <div class="smart-paste-aside">
@@ -336,7 +579,7 @@ select { border-radius: 20px; cursor: pointer; }
         <div class="draft-stack">
           <div>
             <label class="form-label">Structured JSON</label>
-            <textarea id="smart-paste-input" style="min-height:180px" placeholder='{"word":"bank","part_of_speech":"noun","entries":[...]}'></textarea>
+            <textarea id="smart-paste-input" style="min-height:145px" placeholder='{"word":"bank","part_of_speech":"noun","entries":[...]}'></textarea>
           </div>
           <div class="panel-actions">
             <button class="btn btn-primary" onclick="generateFromSmartPaste()" id="smart-paste-generate-btn">Parse to drafts</button>
@@ -346,17 +589,35 @@ select { border-radius: 20px; cursor: pointer; }
       </div>
     </div>
 
-    <div class="card" id="manual-add-panel" style="display:none">
+    <div class="card composer-card" id="manual-add-panel" style="display:none">
       <div class="card-label">Manual Add</div>
-      <div class="draft-grid">
-        <div class="draft-stack">
+      <div class="draft-editor-grid manual-add-grid">
+        <div class="draft-editor-compact">
           <div>
-            <label class="form-label">IELTS usage</label>
-            <textarea id="manual-usage" style="min-height:90px"></textarea>
+            <label class="form-label">Word</label>
+            <input type="text" id="manual-word-proxy" readonly>
+          </div>
+          <div>
+            <label class="form-label">Part of speech</label>
+            <input type="text" id="manual-pos-proxy" readonly>
+          </div>
+          <div>
+            <label class="form-label">Register</label>
+            <input type="text" id="manual-register">
           </div>
           <div>
             <label class="form-label">Chinese meaning</label>
             <input type="text" id="manual-meaning">
+          </div>
+          <div>
+            <label class="form-label">Synonyms</label>
+            <textarea id="manual-synonyms" style="min-height:90px" placeholder="Comma-separated"></textarea>
+          </div>
+        </div>
+        <div class="draft-editor-long">
+          <div>
+            <label class="form-label">IELTS usage</label>
+            <textarea id="manual-usage" style="min-height:90px"></textarea>
           </div>
           <div>
             <label class="form-label">English definition</label>
@@ -366,21 +627,11 @@ select { border-radius: 20px; cursor: pointer; }
             <label class="form-label">Example sentence</label>
             <textarea id="manual-example" style="min-height:90px"></textarea>
           </div>
-        </div>
-        <div class="draft-stack">
-          <div>
-            <label class="form-label">Register</label>
-            <input type="text" id="manual-register">
-          </div>
           <div>
             <label class="form-label">Collocations</label>
             <textarea id="manual-collocations" style="min-height:90px" placeholder="Comma-separated"></textarea>
           </div>
-          <div>
-            <label class="form-label">Synonyms</label>
-            <textarea id="manual-synonyms" style="min-height:90px" placeholder="Comma-separated"></textarea>
-          </div>
-          <div>
+          <div class="notes-field">
             <label class="form-label">Notes</label>
             <textarea id="manual-notes" style="min-height:120px"></textarea>
           </div>
@@ -395,16 +646,23 @@ select { border-radius: 20px; cursor: pointer; }
       <div class="card-label">Draft review</div>
       <div class="draft-review-shell">
         <div class="draft-meta" id="draft-meta"></div>
-        <div class="duplicate-strip" id="duplicate-review-card" style="display:none">
-          <div class="duplicate-strip-header">
-            <div>
-              <div class="card-label" style="margin-bottom:6px">Possible duplicates / related entries</div>
-              <div class="duplicate-strip-copy">Review existing entries before you confirm this draft set. Related matches stay visible while you work through the cards.</div>
+        <div class="draft-review-layout">
+          <aside class="draft-review-aside">
+            <div class="duplicate-summary" id="duplicate-review-card" style="display:none">
+              <div class="duplicate-summary-head">
+                <div>
+                  <div class="card-label" style="margin-bottom:6px">Possible duplicates / related entries</div>
+                  <div class="duplicate-summary-inline">
+                    <div class="duplicate-summary-copy" id="duplicate-summary-copy">Review existing entries before you confirm this draft set.</div>
+                    <button class="btn btn-outline" type="button" id="duplicate-toggle-btn" aria-controls="duplicate-candidate-list" aria-expanded="false" onclick="toggleDuplicateSummary()">Review</button>
+                  </div>
+                </div>
+              </div>
+              <div class="duplicate-list" id="duplicate-candidate-list" role="group" aria-label="Potential duplicate entries" style="display:none"></div>
             </div>
-          </div>
-          <div class="duplicate-list" id="duplicate-candidate-list"></div>
+          </aside>
+          <div class="draft-review-main" id="draft-review-list"></div>
         </div>
-        <div id="draft-review-list"></div>
       </div>
       <div class="inline-actions" style="margin-top:18px">
         <button class="btn btn-primary" onclick="confirmSelectedDrafts()" id="draft-confirm-btn">Confirm selected</button>
@@ -413,40 +671,53 @@ select { border-radius: 20px; cursor: pointer; }
     </div>
   </div>
 
-  <div id="vocab-lexicon-view" style="display:none">
-    <div class="card" style="margin-bottom:1rem">
-      <div class="card-label">Lexicon</div>
-      <div class="draft-grid">
-        <div class="draft-stack">
-          <div>
-            <label class="form-label">Search</label>
-            <input type="text" id="lexicon-search" placeholder="Find a word, definition, or note" oninput="renderWords()">
-          </div>
-        </div>
-        <div class="draft-stack">
-          <div class="status-note">Search runs locally on the confirmed Lexicon entries currently loaded from the server.</div>
+  <div id="vocab-lexicon-view" role="tabpanel" aria-labelledby="vocab-lexicon-tab" aria-hidden="true" style="display:none">
+    <div class="lexicon-shell">
+      <div class="lexicon-intro">
+        <div class="lexicon-kicker">Lexicon</div>
+        <div class="lexicon-title-row">
+          <div class="lexicon-title">Browse the confirmed shelf.</div>
         </div>
       </div>
-    </div>
-    <div class="pill-row">
-      <button class="pill active" onclick="filterWords('all',this)">All words</button>
-      <button class="pill" onclick="filterWords('pronunciation',this)"><span style="width:7px;height:7px;border-radius:50%;background:#e74c3c;display:inline-block"></span>Pronunciation</button>
-      <button class="pill" onclick="filterWords('meaning',this)"><span style="width:7px;height:7px;border-radius:50%;background:#e67e22;display:inline-block"></span>Meaning confused</button>
-      <button class="pill" onclick="filterWords('memory',this)"><span style="width:7px;height:7px;border-radius:50%;background:#2980b9;display:inline-block"></span>Hard to remember</button>
-      <button class="pill" onclick="filterWords('mastered',this)"><span style="width:7px;height:7px;border-radius:50%;background:#27ae60;display:inline-block"></span>Mastered</button>
-    </div>
-    <div class="word-grid" id="word-grid"></div>
-    <div class="empty" id="vocab-empty" style="display:none">
-      <div class="empty-icon">📚</div>
-      <p>No confirmed Lexicon entries yet.<br>Use <strong>Input</strong> to create and review your next word.</p>
+      <div class="card" style="margin-bottom:0">
+        <div class="lexicon-controls">
+          <div class="lexicon-toolbar">
+            <div>
+              <label class="form-label">Search</label>
+              <input type="text" id="lexicon-search" placeholder="Find a word, definition, or note" oninput="renderWords()">
+            </div>
+          </div>
+          <div class="lexicon-filter-band">
+            <div class="pill-row">
+              <button type="button" class="pill active" onclick="filterWords('all',this)">All words</button>
+              <button type="button" class="pill" onclick="filterWords('pronunciation',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-pronunciation)" aria-hidden="true"></span>Pronunciation</button>
+              <button type="button" class="pill" onclick="filterWords('meaning',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-meaning)" aria-hidden="true"></span>Meaning confused</button>
+              <button type="button" class="pill" onclick="filterWords('memory',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-memory)" aria-hidden="true"></span>Hard to remember</button>
+              <button type="button" class="pill" onclick="filterWords('mastered',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-mastered)" aria-hidden="true"></span>Mastered</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="lexicon-results">
+        <div class="lexicon-results-head">
+          <div class="lexicon-results-title">
+            <div class="lexicon-results-label">Browse Surface</div>
+            <div class="lexicon-results-copy" id="lexicon-results-copy">Showing the full confirmed shelf.</div>
+          </div>
+        </div>
+        <div class="word-grid" id="word-grid"></div>
+      </div>
+      <div class="empty" id="vocab-empty" style="display:none">
+        <div class="empty-icon">📚</div>
+        <p>No confirmed Lexicon entries yet.<br>Use <strong>Input</strong> to create and review your next word.</p>
+      </div>
     </div>
   </div>
 </div>
 
 <!-- LISTENING -->
 <div class="section" id="sec-listening">
-  <div class="section-title">WSJ <em>listening</em></div>
-  <div class="section-sub">精听练习 — dictate what you hear, compare with the original, save native expressions.</div>
+  <div class="section-title listen-title">Train Your <em>Ear</em></div>
   <div class="subtabs">
     <button class="subtab active" onclick="switchListen('practice',this)">Practice</button>
     <button class="subtab" onclick="switchListen('expressions',this)">Saved expressions</button>
@@ -468,6 +739,10 @@ select { border-radius: 20px; cursor: pointer; }
       <button class="btn btn-outline" onclick="compareDictation()">Compare ↔ show differences</button>
       <button class="btn btn-dark" onclick="saveSession()">Save session</button>
     </div>
+    <div id="diff-view-controls" class="diff-view-controls" style="display:none">
+      <button type="button" class="diff-view-btn active" data-listen-view="manual" onclick="setListeningDiffView('manual',this)">Manual correction</button>
+      <button type="button" class="diff-view-btn" data-listen-view="detailed" onclick="setListeningDiffView('detailed',this)">Detailed diff</button>
+    </div>
     <div id="diff-result" style="margin-top:1rem"></div>
     <div id="expr-capture" style="display:none;margin-top:1.5rem">
       <div class="card">
@@ -484,8 +759,8 @@ select { border-radius: 20px; cursor: pointer; }
     </div>
   </div>
 
-  <div id="listen-expressions" style="display:none">
-    <div class="pill-row">
+  <div id="listen-expressions" class="listen-expression-panel" style="display:none">
+    <div class="pill-row listen-expression-filters">
       <button class="pill active" onclick="filterExpr('all',this)">All</button>
       <button class="pill" onclick="filterExpr('Idiom / phrase',this)">Idioms</button>
       <button class="pill" onclick="filterExpr('Collocation',this)">Collocations</button>
@@ -571,8 +846,9 @@ select { border-radius: 20px; cursor: pointer; }
   </div>
 </div>
 
+<script src="listening-diff.js"></script>
 <script>
-const API = 'http://localhost:3000/api';
+const API = '/api';
 const SMART_PASTE_PROMPT_TEMPLATE = `You are a vocabulary assistant for an English learner building a personal word notebook.
 
 The user will provide a word and a part of speech (POS). Your job is to return all distinct senses of that word for the given POS as a JSON object.
@@ -612,10 +888,10 @@ User input format:
 Word: <word>
 POS: <part of speech>`;
 const TAG_CFG = {
-  pronunciation:{ color:'#e74c3c', label:'Pronunciation' },
-  meaning:      { color:'#e67e22', label:'Meaning confused' },
-  memory:       { color:'#2980b9', label:'Hard to remember' },
-  mastered:     { color:'#27ae60', label:'Mastered' },
+  pronunciation:{ color:'var(--tag-pronunciation)', soft:'var(--tag-pronunciation-soft)', label:'Pronunciation' },
+  meaning:      { color:'var(--tag-meaning)', soft:'var(--tag-meaning-soft)', label:'Meaning confused' },
+  memory:       { color:'var(--tag-memory)', soft:'var(--tag-memory-soft)', label:'Hard to remember' },
+  mastered:     { color:'var(--tag-mastered)', soft:'var(--tag-mastered-soft)', label:'Mastered' },
 };
 
 const DB = {
@@ -685,9 +961,16 @@ let vocabView='input';
 let activeInputMode=null;
 let activeDraftGroup=null;
 let selectedDraftIds=[];
+let duplicateSummaryExpanded=false;
 
 function splitList(value){
   return String(value||'').split(',').map(v=>v.trim()).filter(Boolean);
+}
+
+function getTagStyleVars(tag){
+  const cfg=TAG_CFG[tag];
+  if(!cfg) return '';
+  return `--tag-color:${cfg.color};--tag-color-soft:${cfg.soft};`;
 }
 
 function normalizeSmartPasteJson(raw){
@@ -711,15 +994,50 @@ function parseSmartPasteJson(raw){
 
 function switchVocabView(view,el){
   vocabView=view;
-  document.getElementById('vocab-input-view').style.display=view==='input'?'block':'none';
-  document.getElementById('vocab-lexicon-view').style.display=view==='lexicon'?'block':'none';
+  const inputTab=document.getElementById('vocab-input-tab');
+  const lexiconTab=document.getElementById('vocab-lexicon-tab');
+  const inputPanel=document.getElementById('vocab-input-view');
+  const lexiconPanel=document.getElementById('vocab-lexicon-view');
+  inputPanel.style.display=view==='input'?'block':'none';
+  lexiconPanel.style.display=view==='lexicon'?'block':'none';
+  inputPanel.setAttribute('aria-hidden', view==='input' ? 'false' : 'true');
+  lexiconPanel.setAttribute('aria-hidden', view==='lexicon' ? 'false' : 'true');
+  inputTab?.setAttribute('aria-selected', view==='input' ? 'true' : 'false');
+  lexiconTab?.setAttribute('aria-selected', view==='lexicon' ? 'true' : 'false');
+  inputTab?.setAttribute('tabindex', view==='input' ? '0' : '-1');
+  lexiconTab?.setAttribute('tabindex', view==='lexicon' ? '0' : '-1');
   document.querySelectorAll('#sec-vocab .subtab').forEach(btn=>btn.classList.remove('active'));
   el?.classList.add('active');
   if(view==='lexicon') renderWords();
 }
 
-function setDraftStatus(message){
+function handleVocabTabKeydown(event, view){
+  const order=['input','lexicon'];
+  const currentIndex=order.indexOf(view);
+  let nextView=null;
+  if(event.key==='ArrowRight' || event.key==='ArrowDown') nextView=order[(currentIndex+1)%order.length];
+  else if(event.key==='ArrowLeft' || event.key==='ArrowUp') nextView=order[(currentIndex-1+order.length)%order.length];
+  else if(event.key==='Home') nextView=order[0];
+  else if(event.key==='End') nextView=order[order.length-1];
+  if(!nextView) return;
+  event.preventDefault();
+  const nextTab=document.getElementById(nextView==='input'?'vocab-input-tab':'vocab-lexicon-tab');
+  switchVocabView(nextView, nextTab);
+  nextTab?.focus();
+}
+
+function setDraftStatus(message, tone='idle'){
+  const banner=document.getElementById('draft-status-banner');
+  const label=document.getElementById('draft-status-label');
   document.getElementById('draft-status').textContent=message;
+  banner.className=`status-banner is-${tone}`;
+  label.textContent=tone==='progress'
+    ? 'Working'
+    : tone==='success'
+      ? 'Saved'
+      : tone==='error'
+        ? 'Attention'
+        : 'Status';
 }
 
 function getEntryWord(){
@@ -742,19 +1060,20 @@ function resetDraftComposer(){
   document.getElementById('entry-word').value='';
   document.getElementById('entry-pos').value='';
   document.getElementById('smart-paste-input').value='';
-  ['manual-usage','manual-meaning','manual-definition','manual-example','manual-register','manual-collocations','manual-synonyms','manual-notes'].forEach(id=>{
+  ['manual-usage','manual-meaning','manual-definition','manual-example','manual-register','manual-collocations','manual-synonyms','manual-notes','manual-word-proxy','manual-pos-proxy'].forEach(id=>{
     const el=document.getElementById(id);
     if(el) el.value='';
   });
   document.getElementById('smart-paste-panel').style.display='none';
   document.getElementById('manual-add-panel').style.display='none';
   activeInputMode=null;
-  setDraftStatus('No active draft group yet.');
+  setDraftStatus('No active draft group yet.', 'idle');
 }
 
 function clearActiveDraftGroup(keepComposer=false){
   activeDraftGroup=null;
   selectedDraftIds=[];
+  duplicateSummaryExpanded=false;
   document.getElementById('draft-review-card').style.display='none';
   document.getElementById('duplicate-review-card').style.display='none';
   document.getElementById('draft-meta').innerHTML='';
@@ -782,13 +1101,13 @@ function openSmartPaste(){
   activeInputMode='smart_paste';
   document.getElementById('smart-paste-panel').style.display='block';
   document.getElementById('manual-add-panel').style.display='none';
-  setDraftStatus(`Smart Paste ready for "${getEntryWord()}".`);
+  setDraftStatus(`Smart Paste ready for "${getEntryWord()}".`, 'idle');
 }
 
 function clearSmartPasteInput(){
   const input=document.getElementById('smart-paste-input');
   if(input) input.value='';
-  setDraftStatus('Structured JSON cleared.');
+  setDraftStatus('Structured JSON cleared.', 'idle');
 }
 
 async function copySmartPastePrompt(){
@@ -797,9 +1116,9 @@ async function copySmartPastePrompt(){
   const prompt=`${SMART_PASTE_PROMPT_TEMPLATE}\n\nWord: ${entry.word}\nPOS: ${entry.part_of_speech}`;
   try{
     await navigator.clipboard.writeText(prompt);
-    setDraftStatus(`Prompt copied for "${entry.word}" (${entry.part_of_speech}).`);
+    setDraftStatus(`Prompt copied for "${entry.word}" (${entry.part_of_speech}).`, 'success');
   }catch{
-    setDraftStatus('Could not copy prompt automatically.');
+    setDraftStatus('Could not copy prompt automatically.', 'error');
     alert('Could not copy prompt automatically. Your browser may block clipboard access.');
   }
 }
@@ -809,7 +1128,9 @@ function openManualAdd(){
   activeInputMode='manual_add';
   document.getElementById('manual-add-panel').style.display='block';
   document.getElementById('smart-paste-panel').style.display='none';
-  setDraftStatus(`Manual Add ready for "${getEntryWord()}".`);
+  document.getElementById('manual-word-proxy').value=getEntryWord();
+  document.getElementById('manual-pos-proxy').value=getEntryPos();
+  setDraftStatus(`Manual Add ready for "${getEntryWord()}".`, 'idle');
 }
 
 function updateDraftCardField(id, field, value){
@@ -838,16 +1159,33 @@ function toggleDraftTag(id, tag){
   renderDraftGroup(activeDraftGroup);
 }
 
+function toggleDuplicateSummary(force){
+  const wrap=document.getElementById('duplicate-review-card');
+  const list=document.getElementById('duplicate-candidate-list');
+  const btn=document.getElementById('duplicate-toggle-btn');
+  if(!wrap || wrap.style.display==='none') return;
+  duplicateSummaryExpanded=typeof force==='boolean' ? force : !duplicateSummaryExpanded;
+  list.style.display=duplicateSummaryExpanded ? 'grid' : 'none';
+  list.setAttribute('aria-hidden', duplicateSummaryExpanded ? 'false' : 'true');
+  btn.textContent=duplicateSummaryExpanded ? 'Collapse' : 'Review';
+  btn.setAttribute('aria-expanded', duplicateSummaryExpanded ? 'true' : 'false');
+}
+
 function renderDuplicateCandidates(candidates=[]){
   const wrap=document.getElementById('duplicate-review-card');
   const list=document.getElementById('duplicate-candidate-list');
+  const copy=document.getElementById('duplicate-summary-copy');
+  const btn=document.getElementById('duplicate-toggle-btn');
   if(!candidates.length){
     wrap.style.display='none';
     list.innerHTML='';
+    list.setAttribute('aria-hidden', 'true');
+    btn?.setAttribute('aria-expanded', 'false');
     return;
   }
 
   wrap.style.display='block';
+  copy.textContent=`Found ${candidates.length} existing entr${candidates.length===1?'y':'ies'} worth checking before you confirm this draft set.`;
   list.innerHTML=candidates.map(candidate=>`
     <div class="duplicate-item">
       <div class="duplicate-main">
@@ -856,21 +1194,15 @@ function renderDuplicateCandidates(candidates=[]){
           <span class="word-pos" style="margin:0">${candidate.part_of_speech||'POS pending'}</span>
           <span class="mini-chip">${candidate.match_type==='duplicate'?'Possible duplicate':'Related entry'}</span>
         </div>
-        <div class="duplicate-summary">${candidate.english_definition||candidate.chinese_meaning||'No definition yet.'}</div>
+        <div class="duplicate-item-summary">${candidate.english_definition||candidate.chinese_meaning||'No definition yet.'}</div>
         <div class="duplicate-meta">
           ${candidate.chinese_meaning?`<span class="mini-chip">${candidate.chinese_meaning}</span>`:''}
           ${(candidate.tags||[]).map(tag=>`<span class="mini-chip">${tag}</span>`).join('')}
         </div>
       </div>
-      <div class="duplicate-side">
-        <div class="duplicate-audio ${(candidate.pronunciation?.audio_url || candidate.pronunciation?.phonetic_text)?'ready':''}">
-          ${(candidate.pronunciation?.audio_url || candidate.pronunciation?.phonetic_text)
-            ? `Pronunciation${candidate.pronunciation?.phonetic_text?` · ${candidate.pronunciation.phonetic_text}`:''}`
-            : 'Pronunciation pending'}
-        </div>
-      </div>
     </div>
   `).join('');
+  toggleDuplicateSummary(false);
 }
 
 function renderDraftGroup(group){
@@ -897,9 +1229,10 @@ function renderDraftGroup(group){
         <div class="draft-card-header">
           <div class="draft-card-title">
             <div class="draft-card-kicker">Draft card ${index + 1}</div>
+            <div class="draft-card-word">${card.word||group.word||''}</div>
             <div class="word-pos">${card.part_of_speech||group.part_of_speech||''}</div>
           </div>
-          <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)">
+          <label class="draft-card-toggle">
             <input type="checkbox" ${selected?'checked':''} onchange="toggleDraftSelection(${card.id}, this.checked)">
             Include in confirm
           </label>
@@ -930,7 +1263,7 @@ function renderDraftGroup(group){
               <label class="form-label">Tags</label>
               <div class="tag-picker">
                 ${Object.entries(TAG_CFG).map(([tag,cfg])=>`
-                  <button type="button" class="tag-pick-btn ${tags.includes(tag)?'sel':''}" style="${tags.includes(tag)?`background:${cfg.color};color:white;`:''}" onclick="toggleDraftTag(${card.id}, '${tag}')"><span style="width:8px;height:8px;border-radius:50%;background:${cfg.color};display:inline-block"></span>${cfg.label}</button>
+                  <button type="button" class="tag-pick-btn ${tags.includes(tag)?'sel':''}" aria-pressed="${tags.includes(tag)?'true':'false'}" aria-label="${cfg.label}, ${tags.includes(tag)?'selected':'not selected'}" style="${getTagStyleVars(tag)}" onclick="toggleDraftTag(${card.id}, '${tag}')"><span class="tag-swatch" aria-hidden="true"></span>${cfg.label}</button>
                 `).join('')}
               </div>
             </div>
@@ -964,17 +1297,93 @@ function renderDraftGroup(group){
       </div>
     `;
   }).join('');
-  setDraftStatus(`Draft group ready for review: ${group.word}`);
+  setDraftStatus(`Draft group ready for review: ${group.word}.`, 'success');
+}
+
+function normalizeWordRecord(word){
+  return {
+    ...word,
+    tags: typeof word.tags==='string' ? JSON.parse(word.tags||'[]') : (word.tags||[]),
+  };
+}
+
+function renderWordCard(w){
+  const tags=w.tags||[];
+  const wordLabel=(w.word||'').replace(/"/g,'&quot;');
+  const pronunciationInline=(w.pronunciation?.audio_url || w.pronunciation?.phonetic_text)
+    ? `<div class="word-pronunciation-inline">
+        <button type="button" class="speak-btn" onclick='event.stopPropagation();speak(${JSON.stringify(w.word||'')})' aria-label="Pronounce ${wordLabel}" title="Pronounce">🔊</button>
+        ${w.pronunciation?.phonetic_text ? `<span class="status-note" style="margin-top:0">${w.pronunciation.phonetic_text}</span>` : ''}
+      </div>`
+    : '';
+  const dots=Object.entries(TAG_CFG).map(([k,c])=>
+    `<button type="button" class="tag-dot-btn" aria-label="${tags.includes(k)?'Remove':'Add'} ${c.label} tag for ${wordLabel}" aria-pressed="${tags.includes(k)?'true':'false'}" title="${tags.includes(k)?'Remove':'Add'} ${c.label} tag for ${w.word}" onclick='event.stopPropagation();toggleWordTag(${w.id},${JSON.stringify(k)},${JSON.stringify(tags)})'>
+      <span class="tag-dot ${tags.includes(k)?'on':''} ${!tags.includes(k)?'is-muted':''}" style="${getTagStyleVars(k)}" aria-hidden="true"></span>
+    </button>`
+  ).join('');
+  const badges=tags.map(t=>`<span class="tag-badge tag-badge-tone" style="${getTagStyleVars(t)}">${TAG_CFG[t]?.label}</span>`).join('');
+  return `
+    <div class="word-card" id="wc-${w.id}" tabindex="0" role="button" aria-pressed="false" aria-label="Flip vocabulary card for ${wordLabel}" onclick="flipCard(${w.id})" onkeydown="handleWordCardKeydown(event,${w.id})">
+      <div class="wfront">
+        <div class="word-header">
+          <div class="word-copy">
+            <div class="word-heading-line">
+              <div class="word-en">${w.word}</div>
+              ${pronunciationInline}
+            </div>
+            <div class="word-pos">${w.part_of_speech||w.pos}</div>
+            <div class="word-hint">${w.chinese_meaning||w.hint}</div>
+          </div>
+          <div class="word-actions">
+            <button type="button" class="speak-btn word-delete-btn" onclick="event.stopPropagation();deleteWord(${w.id})" aria-label="Delete ${wordLabel} from Lexicon" title="Delete">✕</button>
+          </div>
+        </div>
+        ${badges?`<div class="tag-badges">${badges}</div>`:''}
+        <div class="word-footer-row">
+          <div class="tag-dots">${dots}</div>
+          <div class="flip-hint">tap to flip →</div>
+        </div>
+      </div>
+      <div class="wback">
+        <div class="word-pos">${w.part_of_speech||w.pos}</div>
+        <div class="word-def">${w.english_definition||w.def}</div>
+        <div class="word-ex">"${w.example_sentence||w.ex}"</div>
+        ${(w.register||w.ielts_usage)?`<div class="status-note" style="margin-top:10px">${[w.register,w.ielts_usage].filter(Boolean).join(' · ')}</div>`:''}
+        ${((w.collocations||[]).length || (w.synonyms||[]).length) ? `
+          <div class="word-detail-stack">
+            ${(w.collocations||[]).length ? `
+              <div>
+                <div class="card-label" style="margin-bottom:6px">Collocations</div>
+                <div class="tag-badges">${(w.collocations||[]).map(c=>`<span class="tag-badge tag-badge-neutral">${c}</span>`).join('')}</div>
+              </div>
+            ` : ''}
+            ${(w.synonyms||[]).length ? `
+              <div>
+                <div class="card-label" style="margin-bottom:6px">Synonyms</div>
+                <div class="tag-badges">${(w.synonyms||[]).map(s=>`<span class="tag-badge tag-badge-neutral">${s}</span>`).join('')}</div>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+      </div>
+    </div>`;
 }
 
 async function renderWords() {
-  const words=await DB.getWords(currentFilter);
+  const words=(await DB.getWords(currentFilter)).map(normalizeWordRecord);
   const searchValue=(document.getElementById('lexicon-search')?.value||'').trim().toLowerCase();
+  const resultsCopy=document.getElementById('lexicon-results-copy');
   const filtered=searchValue
     ? words.filter(w=>[w.word,w.chinese_meaning,w.english_definition,w.notes].join(' ').toLowerCase().includes(searchValue))
     : words;
   const grid=document.getElementById('word-grid');
   const empty=document.getElementById('vocab-empty');
+  if(resultsCopy){
+    const scopeLabel=currentFilter==='all' ? 'the full confirmed shelf' : `${TAG_CFG[currentFilter]?.label || 'the current filter'} items`;
+    resultsCopy.textContent=searchValue
+      ? `Showing ${filtered.length} search result${filtered.length===1?'':'s'} within ${scopeLabel}.`
+      : `Showing ${filtered.length} confirmed entr${filtered.length===1?'y':'ies'} from ${scopeLabel}.`;
+  }
   if(!filtered.length){
     grid.innerHTML=''; empty.style.display='block';
     empty.querySelector('p').innerHTML=currentFilter==='all'
@@ -983,49 +1392,22 @@ async function renderWords() {
     return;
   }
   empty.style.display='none';
-  grid.innerHTML=filtered.map(w=>{
-    const tags=typeof w.tags==='string'?JSON.parse(w.tags||'[]'):(w.tags||[]);
-    const pronunciationLine=w.pronunciation?.audio_url
-      ? `<div class="status-note" style="margin-top:10px">Pronunciation linked${w.pronunciation.phonetic_text?` · ${w.pronunciation.phonetic_text}`:''}</div>`
-      : '';
-    const dots=Object.entries(TAG_CFG).map(([k,c])=>
-      `<span class="tag-dot ${tags.includes(k)?'on':''}"
-        style="background:${c.color};${!tags.includes(k)?'opacity:.2':''}"
-        title="${c.label}"
-        onclick="event.stopPropagation();toggleWordTag(${w.id},'${k}',${JSON.stringify(tags).replace(/"/g,'&quot;')})"></span>`
-    ).join('');
-    const badges=tags.map(t=>`<span class="tag-badge" style="background:${TAG_CFG[t]?.color}20;color:${TAG_CFG[t]?.color}">${TAG_CFG[t]?.label}</span>`).join('');
-    return `
-    <div class="word-card" id="wc-${w.id}" onclick="flipCard(${w.id})">
-      <div class="wfront">
-        <div class="word-header">
-          <div>
-            <div class="word-en">${w.word}</div>
-            <div class="word-pos">${w.part_of_speech||w.pos}</div>
-            <div class="word-hint">${w.chinese_meaning||w.hint}</div>
-          </div>
-          <div class="word-actions">
-            <button class="speak-btn" onclick="event.stopPropagation();speak('${w.word}')" title="Pronounce">🔊</button>
-            <div class="tag-dots">${dots}</div>
-            <button class="speak-btn" style="color:#d4cfc2" onclick="event.stopPropagation();deleteWord(${w.id})" title="Delete">✕</button>
-          </div>
-        </div>
-        ${badges?`<div class="tag-badges">${badges}</div>`:''}
-        <div class="flip-hint">tap to flip →</div>
-      </div>
-      <div class="wback">
-        <div class="word-pos">${w.part_of_speech||w.pos}</div>
-        <div class="word-def">${w.english_definition||w.def}</div>
-        <div class="word-ex">"${w.example_sentence||w.ex}"</div>
-        ${(w.register||w.ielts_usage)?`<div class="status-note" style="margin-top:10px">${[w.register,w.ielts_usage].filter(Boolean).join(' · ')}</div>`:''}
-        ${pronunciationLine}
-        ${(w.collocations||[]).length?`<div class="tag-badges">${w.collocations.slice(0,2).map(c=>`<span class="tag-badge" style="background:var(--cream);color:var(--ink)">${c}</span>`).join('')}</div>`:''}
-      </div>
-    </div>`;
-  }).join('');
+  grid.innerHTML=filtered.map(w=>renderWordCard(w)).join('');
 }
 
-function flipCard(id){ document.getElementById('wc-'+id)?.classList.toggle('flipped'); }
+function handleWordCardKeydown(event, id){
+  if(event.key==='Enter' || event.key===' ' || event.key==='Spacebar'){
+    event.preventDefault();
+    flipCard(id);
+  }
+}
+
+function flipCard(id){
+  const card=document.getElementById('wc-'+id);
+  if(!card) return;
+  card.classList.toggle('flipped');
+  card.setAttribute('aria-pressed', card.classList.contains('flipped') ? 'true' : 'false');
+}
 function speak(word){ const u=new SpeechSynthesisUtterance(word);u.lang='en-US';u.rate=0.9;speechSynthesis.cancel();speechSynthesis.speak(u); }
 
 async function toggleWordTag(id,tag,currentTags){
@@ -1040,7 +1422,7 @@ async function generateFromSmartPaste(){
   if(!entry) return;
   const btn=document.getElementById('smart-paste-generate-btn');
   btn.disabled=true;
-  setDraftStatus(`Parsing Smart Paste for "${entry.word}"...`);
+  setDraftStatus(`Parsing Smart Paste for "${entry.word}"...`, 'progress');
   try{
     const smartPastePayload=parseSmartPasteJson(document.getElementById('smart-paste-input').value);
     const group=await DB.generateVocabDraft({
@@ -1050,7 +1432,7 @@ async function generateFromSmartPaste(){
     });
     renderDraftGroup(group);
   }catch(error){
-    setDraftStatus(error.message);
+    setDraftStatus(error.message, 'error');
     alert(error.message);
   }
   btn.disabled=false;
@@ -1061,7 +1443,7 @@ async function generateFromManualAdd(){
   if(!entry) return;
   const btn=document.getElementById('manual-add-generate-btn');
   btn.disabled=true;
-  setDraftStatus(`Creating manual draft for "${entry.word}"...`);
+  setDraftStatus(`Creating manual draft for "${entry.word}"...`, 'progress');
   try{
     const group=await DB.generateVocabDraft({
       ...entry,
@@ -1070,7 +1452,7 @@ async function generateFromManualAdd(){
     });
     renderDraftGroup(group);
   }catch(error){
-    setDraftStatus(error.message);
+    setDraftStatus(error.message, 'error');
     alert(error.message);
   }
   btn.disabled=false;
@@ -1096,7 +1478,7 @@ async function confirmSelectedDrafts(){
   if(!activeDraftGroup || !selectedDraftIds.length) return;
   const btn=document.getElementById('draft-confirm-btn');
   btn.disabled=true;
-  setDraftStatus(`Confirming ${selectedDraftIds.length} draft card(s)...`);
+  setDraftStatus(`Confirming ${selectedDraftIds.length} draft card(s)...`, 'progress');
   try{
     for(const card of activeDraftGroup.cards){
       await persistDraftCardEdits(card);
@@ -1105,9 +1487,9 @@ async function confirmSelectedDrafts(){
     clearActiveDraftGroup();
     switchVocabView('lexicon', document.querySelectorAll('#sec-vocab .subtab')[1]);
     await renderWords();
-    setDraftStatus('Selected draft cards saved to Lexicon.');
+    setDraftStatus('Selected draft cards saved to Lexicon.', 'success');
   }catch(error){
-    setDraftStatus(error.message);
+    setDraftStatus(error.message, 'error');
     alert(error.message);
   }
   btn.disabled=false;
@@ -1121,13 +1503,13 @@ async function discardDraftCard(id){
     selectedDraftIds=selectedDraftIds.filter(item=>item!==id);
     if(!activeDraftGroup.cards.length){
       clearActiveDraftGroup(true);
-      setDraftStatus('Draft group cleared.');
+      setDraftStatus('Draft group cleared.', 'success');
       return;
     }
     renderDraftGroup(activeDraftGroup);
-    setDraftStatus('Draft card discarded.');
+    setDraftStatus('Draft card discarded.', 'success');
   }catch(error){
-    setDraftStatus(error.message);
+    setDraftStatus(error.message, 'error');
     alert(error.message);
   }
 }
@@ -1141,7 +1523,7 @@ async function discardDraftGroup(){
     await DB.deleteVocabDraft(card.id);
   }
   clearActiveDraftGroup(true);
-  setDraftStatus('Draft group discarded.');
+  setDraftStatus('Draft group discarded.', 'success');
 }
 
 let selTags=[];
@@ -1155,8 +1537,11 @@ function openModal(){
 function closeModal(){ document.getElementById('modal').classList.remove('open'); }
 function toggleTag(btn){
   const tag=btn.dataset.tag,i=selTags.indexOf(tag);
+  const selected=i===-1;
   if(i>-1){selTags.splice(i,1);btn.classList.remove('sel');btn.style.background='';btn.style.color='';}
   else{selTags.push(tag);btn.classList.add('sel');btn.style.background=TAG_CFG[tag].color;btn.style.color='white';}
+  btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  btn.setAttribute('aria-label', `${btn.textContent.trim()}, ${selected ? 'selected' : 'not selected'}`);
 }
 async function saveWord(){
   const word=document.getElementById('m-word').value.trim();
@@ -1182,20 +1567,32 @@ function switchListen(panel,el){
   el?.classList.add('active');
   if(panel==='expressions') renderExpressions();
 }
+let listeningDiffView='manual';
+let listeningDiffSnapshot=null;
+function renderListeningDiff(){
+  if(!listeningDiffSnapshot) return;
+  document.getElementById('diff-result').innerHTML=ListeningDiff.renderCorrectionHtml(
+    listeningDiffSnapshot.mine,
+    listeningDiffSnapshot.orig,
+    {mode:listeningDiffView}
+  );
+}
+function setListeningDiffView(view,el){
+  listeningDiffView=view==='detailed'?'detailed':'manual';
+  document.querySelectorAll('#diff-view-controls .diff-view-btn').forEach((btn)=>{
+    btn.classList.toggle('active',btn.dataset.listenView===listeningDiffView);
+  });
+  if(el) el.classList.add('active');
+  renderListeningDiff();
+}
 function compareDictation(){
   const mine=document.getElementById('my-dictation').value.trim();
   const orig=document.getElementById('orig-transcript').value.trim();
   if(!mine||!orig){alert('Please fill in both columns first.');return;}
-  const mw=mine.split(/\s+/),ow=orig.split(/\s+/);
-  let html='<div class="card"><div class="card-label">Comparison result</div><div style="line-height:2.2;font-size:14px">';
-  for(let i=0;i<ow.length;i++){
-    const a=(mw[i]||'').toLowerCase().replace(/[^a-z]/g,'');
-    const b=ow[i].toLowerCase().replace(/[^a-z]/g,'');
-    if(a===b) html+=ow[i]+' ';
-    else{ if(mw[i]) html+=`<span class="diff-removed">${mw[i]}</span> `; html+=`<span class="diff-added">${ow[i]}</span> `; }
-  }
-  html+='</div></div>';
-  document.getElementById('diff-result').innerHTML=html;
+  listeningDiffSnapshot={mine,orig};
+  listeningDiffView='manual';
+  document.getElementById('diff-view-controls').style.display='flex';
+  setListeningDiffView('manual');
   document.getElementById('expr-capture').style.display='block';
 }
 function saveSession(){ if(!document.getElementById('my-dictation').value.trim()){alert('Write your dictation first.');return;} alert('Session noted! Save any useful phrases below.'); }
@@ -1278,7 +1675,7 @@ async function pickWord(word){
   document.getElementById('entry-word').value=word;
   switchVocabView('input', document.querySelectorAll('#sec-vocab .subtab')[0]);
   document.getElementById('entry-word').focus();
-  setDraftStatus(`Ready to build a draft group for "${word}".`);
+  setDraftStatus(`Ready to build a draft group for "${word}".`, 'idle');
 }
 async function delMaterial(id){ if(!confirm('Delete this material?'))return; await DB.deleteMaterial(id); renderMaterials(); }
 
