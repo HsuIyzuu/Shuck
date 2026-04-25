@@ -1,0 +1,104 @@
+<h2>Vocabulary Hardening Review</h2>
+<p class="subtitle">This screen shows the specific UI hardening targets for semantics, labels, ARIA, and keyboard behavior in the current Vocabulary page.</p>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">Current Focus Areas</div>
+    <div class="mockup-body">
+      <div class="cards">
+        <div class="card" data-choice="tabs" onclick="toggleSelect(this)">
+          <div class="card-body">
+            <div class="label">Semantics</div>
+            <h3>Tab Roles</h3>
+            <p>Add proper tab semantics to `Vocabulary / Input / Lexicon`, including <code>role="tablist"</code>, <code>role="tab"</code>, <code>aria-selected</code>, and linked panels.</p>
+          </div>
+        </div>
+        <div class="card" data-choice="labels" onclick="toggleSelect(this)">
+          <div class="card-body">
+            <div class="label">A11y Labels</div>
+            <h3>Icon Buttons</h3>
+            <p>Add explicit <code>aria-label</code> values to speaker, delete, and tag-toggle controls so screen readers do not rely on titles or surrounding context.</p>
+          </div>
+        </div>
+        <div class="card" data-choice="touch" onclick="toggleSelect(this)">
+          <div class="card-body">
+            <div class="label">Mobile</div>
+            <h3>Touch Targets</h3>
+            <p>Enlarge tiny Lexicon tap areas, especially tag dots and icon actions, to a practical 44x44 target without making the UI visually heavy.</p>
+          </div>
+        </div>
+        <div class="card" data-choice="duplicate" onclick="toggleSelect(this)">
+          <div class="card-body">
+            <div class="label">Keyboard / ARIA</div>
+            <h3>Duplicate Summary</h3>
+            <p>Connect the expand/collapse button to the hidden duplicate list with stronger ARIA state and panel ownership.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="split">
+    <div class="mockup">
+      <div class="mockup-header">Before</div>
+      <div class="mockup-body">
+        <div class="mock-nav">Vocabulary | Input | Lexicon</div>
+        <div class="placeholder">Buttons look like tabs, but assistive tech does not get tab semantics.</div>
+        <div style="display:flex; gap:10px; margin-top:14px; align-items:center;">
+          <button class="mock-button">🔊</button>
+          <button class="mock-button">✕</button>
+          <div style="display:flex; gap:6px;">
+            <span style="display:inline-block; width:10px; height:10px; border-radius:999px; background:#e67e22;"></span>
+            <span style="display:inline-block; width:10px; height:10px; border-radius:999px; background:#2980b9;"></span>
+          </div>
+        </div>
+        <p class="subtitle" style="margin-top:12px;">Small controls are visually neat but weak for touch and screen readers.</p>
+      </div>
+    </div>
+    <div class="mockup">
+      <div class="mockup-header">After</div>
+      <div class="mockup-body">
+        <div class="mock-nav">role=tablist | aria-selected | aria-controls</div>
+        <div class="placeholder">The same visual layout, but with stronger semantics and clearer keyboard navigation.</div>
+        <div style="display:flex; gap:10px; margin-top:14px; align-items:center;">
+          <button class="mock-button" style="min-width:44px; min-height:44px;">🔊</button>
+          <button class="mock-button" style="min-width:44px; min-height:44px;">✕</button>
+          <div style="display:flex; gap:8px;">
+            <span style="display:inline-flex; width:44px; height:44px; border-radius:999px; background:#f5f1e8; align-items:center; justify-content:center;"><span style="display:block; width:10px; height:10px; border-radius:999px; background:#e67e22;"></span></span>
+            <span style="display:inline-flex; width:44px; height:44px; border-radius:999px; background:#f5f1e8; align-items:center; justify-content:center;"><span style="display:block; width:10px; height:10px; border-radius:999px; background:#2980b9;"></span></span>
+          </div>
+        </div>
+        <p class="subtitle" style="margin-top:12px;">Hit areas get larger while the visible marks stay restrained.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>What I plan to harden</h3>
+  <div class="options" data-multiselect>
+    <div class="option" data-choice="keep-layout" onclick="toggleSelect(this)">
+      <div class="letter">A</div>
+      <div class="content">
+        <h3>Keep current visual layout</h3>
+        <p>Only improve semantics, labels, ARIA wiring, and interaction resilience.</p>
+      </div>
+    </div>
+    <div class="option" data-choice="slightly-bigger-controls" onclick="toggleSelect(this)">
+      <div class="letter">B</div>
+      <div class="content">
+        <h3>Slightly larger controls</h3>
+        <p>Accept a small increase in icon/button footprint to make Lexicon easier on touch devices.</p>
+      </div>
+    </div>
+    <div class="option" data-choice="quiet-status" onclick="toggleSelect(this)">
+      <div class="letter">C</div>
+      <div class="content">
+        <h3>Keep status quiet</h3>
+        <p>Do not redesign the banner; just make its live-region behavior more robust.</p>
+      </div>
+    </div>
+  </div>
+</div>

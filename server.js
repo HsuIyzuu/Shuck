@@ -170,6 +170,21 @@ function validateSmartPastePayload(payload, entryWord) {
   return null;
 }
 
+function splitRequestedWords(value) {
+  return String(value || '')
+    .split(/[\n,]+/g)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function normalizeRequestedWords(word, words) {
+  if (Array.isArray(words)) {
+    return words.map((item) => String(item || '').trim()).filter(Boolean);
+  }
+
+  return splitRequestedWords(word);
+}
+
 function buildGroupedDraftResponse(entryGroupId, word, partOfSpeech, cards, duplicateCandidates = []) {
   return {
     entry_group_id: entryGroupId,
@@ -178,6 +193,59 @@ function buildGroupedDraftResponse(entryGroupId, word, partOfSpeech, cards, dupl
     cards,
     duplicate_candidates: duplicateCandidates,
   };
+}
+
+function buildDraftGenerationResponse(groups) {
+  if (groups.length === 1) {
+    return groups[0];
+  }
+
+  return { groups };
+}
+
+function normalizeSmartPastePayloadGroups(payload, requestedWords) {
+  if (!Array.isArray(payload)) {
+    return { error: 'Smart Paste payload must be a JSON array aligned with the requested words.' };
+  }
+
+  const requestedSet = new Set(requestedWords);
+  const grouped = new Map();
+
+  for (const item of payload) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return { error: 'Smart Paste payload must contain JSON objects only.' };
+    }
+
+    const itemWord = String(item.word || '').trim();
+    if (!itemWord || !requestedSet.has(itemWord)) {
+      return { error: 'Smart Paste payload words must match the requested words.' };
+    }
+
+    const existing = grouped.get(itemWord) || {
+      word: itemWord,
+      part_of_speech: String(item.part_of_speech || '').trim(),
+      entries: [],
+    };
+
+    if (!existing.part_of_speech && item.part_of_speech) {
+      existing.part_of_speech = String(item.part_of_speech || '').trim();
+    }
+
+    if (Array.isArray(item.entries)) {
+      existing.entries.push(...item.entries);
+    } else {
+      return { error: 'Smart Paste payload entries must be a non-empty array.' };
+    }
+
+    grouped.set(itemWord, existing);
+  }
+
+  const ordered = requestedWords.map((word) => grouped.get(word)).filter(Boolean);
+  if (ordered.length !== requestedWords.length) {
+    return { error: 'Smart Paste payload must cover every requested word.' };
+  }
+
+  return { groups: ordered };
 }
 
 function normalizeLookupWord(value) {
@@ -484,82 +552,109 @@ function createApp(options = {}) {
   app.post('/api/vocab/drafts/generate', async (req, res) => {
     const {
       word,
+      words,
       context = '',
       mode,
       part_of_speech,
       smart_paste_payload,
       manual_entry,
     } = req.body;
-    if (!word || !String(word).trim()) return err(res, 'word is required');
+    const normalizedWords = normalizeRequestedWords(word, words);
+    if (!normalizedWords.length) return err(res, 'word is required');
 
-    const normalizedWord = String(word).trim();
     const normalizedContext = String(context || '').trim();
     const normalizedPos = String(part_of_speech || '').trim();
+    const isMultiWordRequest = normalizedWords.length > 1;
 
-    if ((mode === 'smart_paste' || mode === 'manual_add') && !normalizedPos) {
+    if (mode === 'manual_add' && !normalizedPos) {
       return err(res, 'part_of_speech is required');
     }
 
     try {
-      let cardsToPersist = [];
-
-      if (mode === 'smart_paste') {
-        const smartPasteError = validateSmartPastePayload(smart_paste_payload, normalizedWord);
-        if (smartPasteError) return err(res, smartPasteError);
-
-        cardsToPersist = smart_paste_payload.entries.map((entry) =>
-          normalizeDraftCard(entry, {
-            word: normalizedWord,
-            context: normalizedContext,
-            part_of_speech: entry.part_of_speech || normalizedPos,
-          })
-        );
-      } else if (mode === 'manual_add') {
-        if (!manual_entry || typeof manual_entry !== 'object' || Array.isArray(manual_entry)) {
-          return err(res, 'Manual Add payload is required.');
-        }
-
-        cardsToPersist = [
-          normalizeDraftCard(manual_entry, {
-            word: normalizedWord,
-            context: normalizedContext,
-            part_of_speech: manual_entry.part_of_speech || normalizedPos,
-          }),
-        ];
-      } else {
+      if (mode !== 'smart_paste' && mode !== 'manual_add') {
         return err(res, 'mode must be smart_paste or manual_add');
       }
 
-      const entryGroupId = randomUUID();
       const insertDraft = db.prepare(
         `INSERT INTO vocab_drafts (entry_group_id, word, context, draft_payload, status)
          VALUES (?, ?, ?, ?, 'pending')`
       );
+      let smartPastePayloads = mode === 'smart_paste'
+        ? (isMultiWordRequest ? smart_paste_payload : [smart_paste_payload])
+        : [];
 
-      const rows = cardsToPersist.map((payload) => {
-        const info = insertDraft.run(
-          entryGroupId,
-          payload.word || normalizedWord,
-          payload.context || normalizedContext,
-          JSON.stringify(payload)
-        );
-        return db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(info.lastInsertRowid);
-      });
-
-      const cards = rows.map(serializeDraft);
-      let duplicateCandidates = [];
-      try {
-        const finder = findDuplicateCandidates || ((params) => defaultFindDuplicateCandidates(db, params));
-        duplicateCandidates = finder({
-          word: normalizedWord,
-          part_of_speech: normalizedPos,
-          cards,
-        }) || [];
-      } catch {
-        duplicateCandidates = [];
+      if (mode === 'smart_paste') {
+        if (isMultiWordRequest) {
+          const normalizedPayloadGroups = normalizeSmartPastePayloadGroups(smart_paste_payload, normalizedWords);
+          if (normalizedPayloadGroups.error) {
+            return err(res, normalizedPayloadGroups.error);
+          }
+          smartPastePayloads = normalizedPayloadGroups.groups;
+        } else {
+          const smartPasteError = validateSmartPastePayload(smart_paste_payload, normalizedWords[0]);
+          if (smartPasteError) return err(res, smartPasteError);
+        }
       }
 
-      ok(res, buildGroupedDraftResponse(entryGroupId, normalizedWord, normalizedPos, cards, duplicateCandidates));
+      if (mode === 'manual_add' && (!manual_entry || typeof manual_entry !== 'object' || Array.isArray(manual_entry))) {
+        return err(res, 'Manual Add payload is required.');
+      }
+
+      const groups = [];
+
+      for (const [index, normalizedWord] of normalizedWords.entries()) {
+        let cardsToPersist = [];
+
+        if (mode === 'smart_paste') {
+          const smartPasteItem = smartPastePayloads[index];
+          const smartPasteError = validateSmartPastePayload(smartPasteItem, normalizedWord);
+          if (smartPasteError) return err(res, smartPasteError);
+
+          cardsToPersist = smartPasteItem.entries.map((entry) =>
+            normalizeDraftCard(entry, {
+              word: normalizedWord,
+              context: normalizedContext,
+              part_of_speech: entry.part_of_speech || normalizedPos,
+            })
+          );
+        } else {
+          cardsToPersist = [
+            normalizeDraftCard(manual_entry, {
+              word: normalizedWord,
+              context: normalizedContext,
+              part_of_speech: manual_entry.part_of_speech || normalizedPos,
+            }),
+          ];
+        }
+
+        const entryGroupId = randomUUID();
+        const rows = cardsToPersist.map((payload) => {
+          const info = insertDraft.run(
+            entryGroupId,
+            payload.word || normalizedWord,
+            payload.context || normalizedContext,
+            JSON.stringify(payload)
+          );
+          return db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(info.lastInsertRowid);
+        });
+
+        const cards = rows.map(serializeDraft);
+        let duplicateCandidates = [];
+        try {
+          const finder = findDuplicateCandidates || ((params) => defaultFindDuplicateCandidates(db, params));
+          duplicateCandidates = finder({
+            word: normalizedWord,
+            part_of_speech: normalizedPos,
+            cards,
+          }) || [];
+        } catch {
+          duplicateCandidates = [];
+        }
+
+        groups.push(buildGroupedDraftResponse(entryGroupId, normalizedWord, normalizedPos, cards, duplicateCandidates));
+      }
+
+      ok(res, buildDraftGenerationResponse(groups));
     } catch (error) {
       err(res, `Draft generation failed: ${error.message}`, 500);
     }

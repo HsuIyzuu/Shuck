@@ -22,7 +22,19 @@ After installing, open Terminal (Mac) or Command Prompt (Windows) and check:
 ```
 node --version
 ```
-You should see something like `v20.11.0`. If yes, Node.js is ready.
+Shuck is pinned to `v20.20.1`.
+
+If you use `nvm`, run:
+```
+nvm install 20.20.1
+nvm use 20.20.1
+```
+
+Then confirm:
+```
+node --version
+```
+You should see `v20.20.1`.
 
 ---
 
@@ -52,6 +64,7 @@ npm install
 ```
 
 You will see packages downloading. This creates a `node_modules/` folder.
+Important: install dependencies with the same Node version you will use to run Shuck. Do not install under Node 24 and run under Node 20, or native modules like `better-sqlite3` will fail to load.
 
 ---
 
@@ -86,6 +99,11 @@ Tip: To avoid setting it every time, add it to your shell profile (~/.zshrc or ~
 
 ```
 node server.js
+```
+
+Or use the launcher:
+```
+npm run shuck
 ```
 
 You should see:

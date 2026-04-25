@@ -523,7 +523,7 @@ select { border-radius: 20px; cursor: pointer; }
           <div class="entry-fields">
             <div>
               <label class="form-label">Word</label>
-              <input type="text" id="entry-word" placeholder="e.g. bank">
+              <input type="text" id="entry-word" placeholder="e.g. bank or bank, issue, fine">
             </div>
             <div>
               <label class="form-label">Part of speech</label>
@@ -548,7 +548,7 @@ select { border-radius: 20px; cursor: pointer; }
         <div class="entry-aside">
           <div class="card-label" style="margin-bottom:0">Workflow</div>
           <div class="entry-copy">
-            Route one word at a time, review one or more draft cards, then confirm them into Lexicon.
+            Route one or more words, review one draft group at a time, then confirm them into Lexicon.
           </div>
           <div class="entry-note">Use Input as the calm setup surface, then switch to denser review once draft cards appear.</div>
         </div>
@@ -579,7 +579,7 @@ select { border-radius: 20px; cursor: pointer; }
         <div class="draft-stack">
           <div>
             <label class="form-label">Structured JSON</label>
-            <textarea id="smart-paste-input" style="min-height:145px" placeholder='{"word":"bank","part_of_speech":"noun","entries":[...]}'></textarea>
+            <textarea id="smart-paste-input" style="min-height:145px" placeholder='Single word: {"word":"bank","part_of_speech":"noun","entries":[...]} | Multiple words: [{"word":"bank","part_of_speech":"noun","entries":[...]}]'></textarea>
           </div>
           <div class="panel-actions">
             <button class="btn btn-primary" onclick="generateFromSmartPaste()" id="smart-paste-generate-btn">Parse to drafts</button>
@@ -960,11 +960,17 @@ let currentFilter='all';
 let vocabView='input';
 let activeInputMode=null;
 let activeDraftGroup=null;
+let draftGroupQueue=[];
+let draftGroupProgress={ current:0, total:0 };
 let selectedDraftIds=[];
 let duplicateSummaryExpanded=false;
 
 function splitList(value){
   return String(value||'').split(',').map(v=>v.trim()).filter(Boolean);
+}
+
+function splitRequestedWords(value){
+  return String(value||'').split(/[\n,]+/g).map(v=>v.trim()).filter(Boolean);
 }
 
 function getTagStyleVars(tag){
@@ -1044,16 +1050,28 @@ function getEntryWord(){
   return document.getElementById('entry-word').value.trim();
 }
 
+function getEntryWords(){
+  return splitRequestedWords(getEntryWord());
+}
+
 function getEntryPos(){
   return document.getElementById('entry-pos').value.trim();
 }
 
-function ensureEntryBarReady(){
+function ensureEntryBarReady(requirePos=true){
   const word=getEntryWord();
+  const words=getEntryWords();
   const partOfSpeech=getEntryPos();
   if(!word){ alert('Please enter a word first.'); return null; }
-  if(!partOfSpeech){ alert('Please choose a part of speech.'); return null; }
-  return { word, part_of_speech: partOfSpeech };
+  if(!words.length){ alert('Please enter at least one valid word.'); return null; }
+  if(requirePos && !partOfSpeech){ alert('Please choose a part of speech.'); return null; }
+  return { word, words, part_of_speech: partOfSpeech };
+}
+
+function describeEntryWords(words){
+  if(!words.length) return '';
+  if(words.length===1) return `"${words[0]}"`;
+  return `${words.length} words`;
 }
 
 function resetDraftComposer(){
@@ -1072,6 +1090,8 @@ function resetDraftComposer(){
 
 function clearActiveDraftGroup(keepComposer=false){
   activeDraftGroup=null;
+  draftGroupQueue=[];
+  draftGroupProgress={ current:0, total:0 };
   selectedDraftIds=[];
   duplicateSummaryExpanded=false;
   document.getElementById('draft-review-card').style.display='none';
@@ -1096,12 +1116,42 @@ function buildManualEntryPayload(){
   };
 }
 
+function normalizeDraftGroups(data){
+  if(Array.isArray(data?.groups)) return data.groups;
+  return data ? [data] : [];
+}
+
+function loadDraftGroups(groups){
+  const normalizedGroups=Array.isArray(groups)?groups.filter(Boolean):[];
+  if(!normalizedGroups.length){
+    clearActiveDraftGroup(true);
+    return;
+  }
+  draftGroupQueue=normalizedGroups.slice(1);
+  draftGroupProgress={ current:1, total:normalizedGroups.length };
+  selectedDraftIds=[];
+  renderDraftGroup(normalizedGroups[0]);
+}
+
+function showNextDraftGroup(){
+  if(!draftGroupQueue.length){
+    clearActiveDraftGroup(true);
+    return null;
+  }
+  const nextGroup=draftGroupQueue.shift();
+  draftGroupProgress.current+=1;
+  selectedDraftIds=[];
+  renderDraftGroup(nextGroup);
+  return nextGroup;
+}
+
 function openSmartPaste(){
-  if(!ensureEntryBarReady()) return;
+  const entry=ensureEntryBarReady(false);
+  if(!entry) return;
   activeInputMode='smart_paste';
   document.getElementById('smart-paste-panel').style.display='block';
   document.getElementById('manual-add-panel').style.display='none';
-  setDraftStatus(`Smart Paste ready for "${getEntryWord()}".`, 'idle');
+  setDraftStatus(`Smart Paste ready for ${describeEntryWords(entry.words)}.`, 'idle');
 }
 
 function clearSmartPasteInput(){
@@ -1111,12 +1161,17 @@ function clearSmartPasteInput(){
 }
 
 async function copySmartPastePrompt(){
-  const entry=ensureEntryBarReady();
+  const entry=ensureEntryBarReady(false);
   if(!entry) return;
-  const prompt=`${SMART_PASTE_PROMPT_TEMPLATE}\n\nWord: ${entry.word}\nPOS: ${entry.part_of_speech}`;
+  const posLine=entry.part_of_speech
+    ? `POS: ${entry.part_of_speech}`
+    : 'POS: all common parts of speech. Include all common meanings across noun, verb, adjective, and other relevant parts of speech.';
+  const prompt=entry.words.length===1
+    ? `${SMART_PASTE_PROMPT_TEMPLATE}\n\nWord: ${entry.words[0]}\n${posLine}`
+    : `${SMART_PASTE_PROMPT_TEMPLATE}\n\nReturn a JSON array. Each item must follow the output schema above.\n\n${entry.words.map((word, index)=>`Item ${index + 1}\nWord: ${word}\n${posLine}`).join('\n\n')}`;
   try{
     await navigator.clipboard.writeText(prompt);
-    setDraftStatus(`Prompt copied for "${entry.word}" (${entry.part_of_speech}).`, 'success');
+    setDraftStatus(`Prompt copied for ${describeEntryWords(entry.words)}${entry.part_of_speech?` (${entry.part_of_speech})`:''}.`, 'success');
   }catch{
     setDraftStatus('Could not copy prompt automatically.', 'error');
     alert('Could not copy prompt automatically. Your browser may block clipboard access.');
@@ -1124,13 +1179,14 @@ async function copySmartPastePrompt(){
 }
 
 function openManualAdd(){
-  if(!ensureEntryBarReady()) return;
+  const entry=ensureEntryBarReady();
+  if(!entry) return;
   activeInputMode='manual_add';
   document.getElementById('manual-add-panel').style.display='block';
   document.getElementById('smart-paste-panel').style.display='none';
-  document.getElementById('manual-word-proxy').value=getEntryWord();
+  document.getElementById('manual-word-proxy').value=entry.words.join(', ');
   document.getElementById('manual-pos-proxy').value=getEntryPos();
-  setDraftStatus(`Manual Add ready for "${getEntryWord()}".`, 'idle');
+  setDraftStatus(`Manual Add ready for ${describeEntryWords(entry.words)}.`, 'idle');
 }
 
 function updateDraftCardField(id, field, value){
@@ -1216,6 +1272,7 @@ function renderDraftGroup(group){
   const list=document.getElementById('draft-review-list');
   cardWrap.style.display='block';
   document.getElementById('draft-meta').innerHTML=`
+    ${draftGroupProgress.total>1?`<span class="mini-chip">Review ${draftGroupProgress.current} / ${draftGroupProgress.total}</span>`:''}
     <span class="mini-chip">Group ${group.entry_group_id.slice(0,8)}</span>
     <span class="mini-chip">${group.cards.length} draft cards</span>
     <span class="mini-chip">${selectedDraftIds.length} selected</span>
@@ -1297,7 +1354,12 @@ function renderDraftGroup(group){
       </div>
     `;
   }).join('');
-  setDraftStatus(`Draft group ready for review: ${group.word}.`, 'success');
+  setDraftStatus(
+    draftGroupProgress.total>1
+      ? `Draft ${draftGroupProgress.current} of ${draftGroupProgress.total} ready: ${group.word}.`
+      : `Draft group ready for review: ${group.word}.`,
+    'success'
+  );
 }
 
 function normalizeWordRecord(word){
@@ -1418,19 +1480,19 @@ async function toggleWordTag(id,tag,currentTags){
 async function deleteWord(id){ if(!confirm('Delete this word?'))return; await DB.deleteWord(id); renderWords(); }
 function filterWords(tag,el){ currentFilter=tag; document.querySelectorAll('#sec-vocab .pill').forEach(b=>b.classList.remove('active')); el?.classList.add('active'); renderWords(); }
 async function generateFromSmartPaste(){
-  const entry=ensureEntryBarReady();
+  const entry=ensureEntryBarReady(false);
   if(!entry) return;
   const btn=document.getElementById('smart-paste-generate-btn');
   btn.disabled=true;
-  setDraftStatus(`Parsing Smart Paste for "${entry.word}"...`, 'progress');
+  setDraftStatus(`Parsing Smart Paste for ${describeEntryWords(entry.words)}...`, 'progress');
   try{
     const smartPastePayload=parseSmartPasteJson(document.getElementById('smart-paste-input').value);
-    const group=await DB.generateVocabDraft({
+    const data=await DB.generateVocabDraft({
       ...entry,
       mode:'smart_paste',
       smart_paste_payload: smartPastePayload,
     });
-    renderDraftGroup(group);
+    loadDraftGroups(normalizeDraftGroups(data));
   }catch(error){
     setDraftStatus(error.message, 'error');
     alert(error.message);
@@ -1443,14 +1505,14 @@ async function generateFromManualAdd(){
   if(!entry) return;
   const btn=document.getElementById('manual-add-generate-btn');
   btn.disabled=true;
-  setDraftStatus(`Creating manual draft for "${entry.word}"...`, 'progress');
+  setDraftStatus(`Creating manual draft for ${describeEntryWords(entry.words)}...`, 'progress');
   try{
-    const group=await DB.generateVocabDraft({
+    const data=await DB.generateVocabDraft({
       ...entry,
       mode:'manual_add',
       manual_entry: buildManualEntryPayload(),
     });
-    renderDraftGroup(group);
+    loadDraftGroups(normalizeDraftGroups(data));
   }catch(error){
     setDraftStatus(error.message, 'error');
     alert(error.message);
@@ -1480,14 +1542,19 @@ async function confirmSelectedDrafts(){
   btn.disabled=true;
   setDraftStatus(`Confirming ${selectedDraftIds.length} draft card(s)...`, 'progress');
   try{
+    const completedWord=activeDraftGroup.word;
     for(const card of activeDraftGroup.cards){
       await persistDraftCardEdits(card);
     }
     await DB.confirmVocabDrafts(selectedDraftIds);
-    clearActiveDraftGroup();
-    switchVocabView('lexicon', document.querySelectorAll('#sec-vocab .subtab')[1]);
-    await renderWords();
-    setDraftStatus('Selected draft cards saved to Lexicon.', 'success');
+    const nextGroup=showNextDraftGroup();
+    if(nextGroup){
+      setDraftStatus(`Saved "${completedWord}". Next draft: ${nextGroup.word}.`, 'success');
+    }else{
+      switchVocabView('lexicon', document.querySelectorAll('#sec-vocab .subtab')[1]);
+      await renderWords();
+      setDraftStatus('Selected draft cards saved to Lexicon.', 'success');
+    }
   }catch(error){
     setDraftStatus(error.message, 'error');
     alert(error.message);
@@ -1502,8 +1569,9 @@ async function discardDraftCard(id){
     activeDraftGroup.cards=activeDraftGroup.cards.filter(card=>card.id!==id);
     selectedDraftIds=selectedDraftIds.filter(item=>item!==id);
     if(!activeDraftGroup.cards.length){
-      clearActiveDraftGroup(true);
-      setDraftStatus('Draft group cleared.', 'success');
+      const discardedWord=activeDraftGroup.word;
+      const nextGroup=showNextDraftGroup();
+      setDraftStatus(nextGroup ? `Cleared "${discardedWord}". Next draft: ${nextGroup.word}.` : 'Draft group cleared.', 'success');
       return;
     }
     renderDraftGroup(activeDraftGroup);
@@ -1519,11 +1587,12 @@ async function discardDraftGroup(){
     clearActiveDraftGroup();
     return;
   }
+  const discardedWord=activeDraftGroup.word;
   for(const card of [...activeDraftGroup.cards]){
     await DB.deleteVocabDraft(card.id);
   }
-  clearActiveDraftGroup(true);
-  setDraftStatus('Draft group discarded.', 'success');
+  const nextGroup=showNextDraftGroup();
+  setDraftStatus(nextGroup ? `Discarded "${discardedWord}". Next draft: ${nextGroup.word}.` : 'Draft group discarded.', 'success');
 }
 
 let selTags=[];

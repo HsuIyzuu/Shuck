@@ -219,6 +219,86 @@ What was implemented:
 - Added `vocab_drafts` table creation
 - Added backward-safe rich vocabulary columns to `words`
 
+### 2026-03-24 - Vocabulary frontend polish completed
+
+Task:
+
+- Complete a full frontend polish pass for the `Vocabulary` page only
+
+Files changed:
+
+- `.impeccable.md`
+- `public/index.html`
+- `docs/superpowers/specs/2026-03-24-shuck-vocabulary-frontend-polish-design.md`
+- `docs/superpowers/plans/2026-03-24-shuck-vocabulary-frontend-polish-implementation.md`
+
+What was implemented:
+
+- Wrote and applied project-level design context focused on Shuck's restrained editorial tone
+- Reworked the Vocabulary `Input` resting state to feel more orderly and aligned
+- Moved operational status into a dedicated visible status banner
+- Replaced the sticky duplicate strip with a collapsed duplicate summary plus explicit expand/collapse control
+- Tightened `Draft Review` card hierarchy and editing density for repeated multi-card processing
+- Increased Lexicon scan efficiency and added `Rotating picks` for empty-search browse mode
+- Added restrained entry animation for rotating Lexicon picks
+
+Verification:
+
+- Rebuilt `better-sqlite3` under Node `v20.20.1` to restore a working native test environment
+- Ran full automated suite with:
+  - `export PATH="$HOME/.nvm/versions/node/v20.20.1/bin:$PATH"; npm test`
+- Result:
+  - `21` tests passed
+  - `0` tests failed
+- Ran local smoke verification by starting the app server under Node 20 and confirming the served HTML includes the new Vocabulary structures:
+  - `draft-status-banner`
+  - `duplicate-toggle-btn`
+  - `lexicon-picks`
+  - `Rotating picks`
+
+Blockers encountered:
+
+- The default Node `v24.14.0` environment was incompatible with `better-sqlite3@9.6.0`
+- Running tests inside the sandbox also blocked local port binding
+
+Resolution:
+
+- Switched verification to Node `v20.20.1`
+- Rebuilt `better-sqlite3` under Node 20
+- Ran the full suite and local smoke checks with escalated permissions where required
+
+### 2026-03-24 - Single-command launcher added
+
+Task:
+
+- Add a simpler terminal startup flow for local use
+
+Files changed:
+
+- `package.json`
+- `scripts/shuck`
+- `docs/superpowers/specs/2026-03-24-shuck-launch-command-design.md`
+- `docs/superpowers/plans/2026-03-24-shuck-launch-command-implementation.md`
+
+What was implemented:
+
+- Added `npm run shuck`
+- Added a dedicated launcher script that:
+  - uses Node `v20.20.1`
+  - stops any existing listener on port `3000`
+  - starts `server.js`
+  - waits for the app to become reachable
+  - opens the browser to `http://localhost:3000`
+
+Verification:
+
+- Ran `npm run shuck`
+- Verified the command completed successfully
+- Verified the server started and reported:
+  - `Shuck is running at http://localhost:3000`
+  - a new server PID
+  - the launcher log path `/tmp/shuck-server.log`
+
 ### 2026-03-23 - Vocabulary frontend refinement direction captured
 
 Task:
