@@ -203,6 +203,78 @@ function buildDraftGenerationResponse(groups) {
   return { groups };
 }
 
+function serializeAnnotation(row) {
+  return {
+    id: row.id,
+    material_id: row.material_id,
+    selected_text: row.selected_text,
+    start_offset: row.start_offset,
+    end_offset: row.end_offset,
+    note: row.note,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function parseIntegerField(value) {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+
+  const parsed = Number(value);
+  return Number.isInteger(parsed) ? parsed : null;
+}
+
+function normalizeAnnotationNote(value) {
+  const note = String(value ?? '').trim();
+  return note.length ? note : null;
+}
+
+function validateAnnotationSelection(content, selectedText, startOffset, endOffset) {
+  if (typeof content !== 'string') {
+    return 'Material content is required for annotations.';
+  }
+
+  if (typeof selectedText !== 'string' || !selectedText.length) {
+    return 'selected_text is required';
+  }
+
+  if (!Number.isInteger(startOffset) || !Number.isInteger(endOffset)) {
+    return 'start_offset and end_offset must be integers';
+  }
+
+  if (startOffset < 0 || endOffset > content.length || startOffset >= endOffset) {
+    return 'Annotation range is invalid';
+  }
+
+  if (content.slice(startOffset, endOffset) !== selectedText) {
+    return 'selected_text does not match the material content at the given offsets';
+  }
+
+  return null;
+}
+
+function findOverlappingAnnotation(db, { materialId, startOffset, endOffset, excludeId = null }) {
+  const query = excludeId
+    ? `SELECT id
+       FROM annotations
+       WHERE material_id = ?
+         AND id != ?
+         AND NOT (end_offset <= ? OR start_offset >= ?)
+       LIMIT 1`
+    : `SELECT id
+       FROM annotations
+       WHERE material_id = ?
+         AND NOT (end_offset <= ? OR start_offset >= ?)
+       LIMIT 1`;
+
+  const params = excludeId
+    ? [materialId, excludeId, startOffset, endOffset]
+    : [materialId, startOffset, endOffset];
+
+  return db.prepare(query).get(...params) || null;
+}
+
 function normalizeSmartPastePayloadGroups(payload, requestedWords) {
   if (!Array.isArray(payload)) {
     return { error: 'Smart Paste payload must be a JSON array aligned with the requested words.' };
@@ -476,6 +548,14 @@ function createApp(options = {}) {
 
   // ── Database setup ───────────────────────────────────────────
   const db = new Database(dbPath);
+  const deleteMaterialTransaction = db.transaction((materialId) => {
+    const material = db.prepare('SELECT id FROM materials WHERE id = ?').get(materialId);
+    if (!material) return false;
+
+    db.prepare('DELETE FROM annotations WHERE material_id = ?').run(materialId);
+    db.prepare('DELETE FROM materials WHERE id = ?').run(materialId);
+    return true;
+  }).immediate;
 
   // Enable WAL mode for better performance
   db.pragma('journal_mode = WAL');
@@ -537,9 +617,21 @@ function createApp(options = {}) {
       size      INTEGER,
       added     TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS annotations (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      material_id   INTEGER NOT NULL,
+      selected_text TEXT NOT NULL,
+      start_offset  INTEGER NOT NULL,
+      end_offset    INTEGER NOT NULL,
+      note          TEXT NOT NULL,
+      created_at    TEXT DEFAULT (datetime('now')),
+      updated_at    TEXT DEFAULT (datetime('now'))
+    );
   `);
   ensureColumns(db, 'words', WORD_RICH_COLUMNS);
   ensureColumns(db, 'vocab_drafts', VOCAB_DRAFT_SCHEMA_COLUMNS);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_annotations_material_id ON annotations (material_id)');
 
   // ── Helper ───────────────────────────────────────────────────
   const ok  = (res, data) => res.json({ ok: true, data });
@@ -912,9 +1004,77 @@ function createApp(options = {}) {
   });
 
   app.delete('/api/materials/:id', (req, res) => {
-    const info = db.prepare('DELETE FROM materials WHERE id = ?').run(req.params.id);
-    if (info.changes === 0) return err(res, 'Material not found', 404);
+    const deleted = deleteMaterialTransaction(req.params.id);
+    if (!deleted) return err(res, 'Material not found', 404);
     ok(res, { deleted: req.params.id });
+  });
+
+  app.get('/api/materials/:id/annotations', (req, res) => {
+    const material = db.prepare('SELECT id, content FROM materials WHERE id = ?').get(req.params.id);
+    if (!material) return err(res, 'Material not found', 404);
+
+    const rows = db.prepare(
+      `SELECT *
+       FROM annotations
+       WHERE material_id = ?
+       ORDER BY start_offset ASC, id ASC`
+    ).all(req.params.id);
+
+    ok(res, rows.map(serializeAnnotation));
+  });
+
+  app.post('/api/materials/:id/annotations', (req, res) => {
+    const material = db.prepare('SELECT id, content FROM materials WHERE id = ?').get(req.params.id);
+    if (!material) return err(res, 'Material not found', 404);
+
+    const selectedText = String(req.body?.selected_text || '');
+    const startOffset = parseIntegerField(req.body?.start_offset);
+    const endOffset = parseIntegerField(req.body?.end_offset);
+    const note = normalizeAnnotationNote(req.body?.note);
+
+    const validationError = validateAnnotationSelection(
+      material.content || '',
+      selectedText,
+      startOffset,
+      endOffset
+    );
+    if (validationError) return err(res, validationError);
+    if (!note) return err(res, 'note is required');
+
+    if (findOverlappingAnnotation(db, { materialId: material.id, startOffset, endOffset })) {
+      return err(res, 'Annotation range overlaps an existing annotation');
+    }
+
+    const info = db.prepare(
+      `INSERT INTO annotations (
+        material_id, selected_text, start_offset, end_offset, note, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+    ).run(material.id, selectedText, startOffset, endOffset, note);
+
+    const row = db.prepare('SELECT * FROM annotations WHERE id = ?').get(info.lastInsertRowid);
+    ok(res, serializeAnnotation(row));
+  });
+
+  app.put('/api/annotations/:id', (req, res) => {
+    const existing = db.prepare('SELECT * FROM annotations WHERE id = ?').get(req.params.id);
+    if (!existing) return err(res, 'Annotation not found', 404);
+
+    const note = normalizeAnnotationNote(req.body?.note);
+    if (!note) return err(res, 'note is required');
+
+    db.prepare(
+      `UPDATE annotations
+       SET note = ?, updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(note, req.params.id);
+
+    ok(res, serializeAnnotation(db.prepare('SELECT * FROM annotations WHERE id = ?').get(req.params.id)));
+  });
+
+  app.delete('/api/annotations/:id', (req, res) => {
+    const info = db.prepare('DELETE FROM annotations WHERE id = ?').run(req.params.id);
+    if (info.changes === 0) return err(res, 'Annotation not found', 404);
+    ok(res, { deleted: Number(req.params.id) });
   });
 
   // ============================================================

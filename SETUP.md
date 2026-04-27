@@ -24,7 +24,20 @@ node --version
 ```
 Shuck is pinned to `v20.20.1`.
 
-If you use `nvm`, run:
+Recommended: use Volta so this project always picks the correct Node version automatically.
+
+Install Volta:
+```
+curl https://get.volta.sh | bash
+```
+
+Then from the project folder run:
+```
+volta install node@20.20.1 npm@10.8.2
+volta pin node@20.20.1 npm@10.8.2
+```
+
+If you prefer `nvm`, run:
 ```
 nvm install 20.20.1
 nvm use 20.20.1
@@ -64,7 +77,7 @@ npm install
 ```
 
 You will see packages downloading. This creates a `node_modules/` folder.
-Important: install dependencies with the same Node version you will use to run Shuck. Do not install under Node 24 and run under Node 20, or native modules like `better-sqlite3` will fail to load.
+Important: install dependencies with the same Node version you will use to run Shuck. Do not install under Node 24 and run under Node 20, or native modules like `better-sqlite3` will fail to load. Volta avoids this by pinning the project runtime automatically.
 
 ---
 
@@ -131,8 +144,9 @@ That's it! Your app is running locally with a real SQLite database.
 Every time you want to use the app:
 1. Open Terminal
 2. `cd path/to/shuck`
-3. `node server.js`
-4. Open http://localhost:3000
+3. If you use Volta, no manual Node switching is needed
+4. `node server.js`
+5. Open http://localhost:3000
 
 Press `Ctrl+C` in the terminal to stop the server.
 

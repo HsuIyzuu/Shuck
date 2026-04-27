@@ -8,6 +8,6 @@ const actual = process.version.replace(/^v/, '');
 
 if (actual !== expected) {
   console.error(`Shuck requires Node ${expected}. Current: ${process.version}`);
-  console.error('Use `nvm use` before running install, dev, test, or start.');
+  console.error('Use `volta pin node@20.20.1` (recommended) or `nvm use` before running install, dev, test, or start.');
   process.exit(1);
 }
