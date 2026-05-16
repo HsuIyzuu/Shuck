@@ -216,6 +216,21 @@ function serializeAnnotation(row) {
   };
 }
 
+function serializeWritingRevision(row) {
+  return {
+    id: row.id,
+    submission_id: row.submission_id,
+    revision_type: row.revision_type,
+    selected_text: row.selected_text || '',
+    replacement_text: row.replacement_text || '',
+    note: row.note || '',
+    start_offset: row.start_offset,
+    end_offset: row.end_offset,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
 function parseIntegerField(value) {
   if (value === null || value === undefined || value === '') {
     return null;
@@ -228,6 +243,15 @@ function parseIntegerField(value) {
 function normalizeAnnotationNote(value) {
   const note = String(value ?? '').trim();
   return note.length ? note : null;
+}
+
+function normalizeWritingRevisionType(value) {
+  const type = String(value || '').trim();
+  return ['replace', 'delete', 'insert', 'comment'].includes(type) ? type : null;
+}
+
+function normalizeOptionalText(value) {
+  return String(value ?? '').trim();
 }
 
 function validateAnnotationSelection(content, selectedText, startOffset, endOffset) {
@@ -254,6 +278,52 @@ function validateAnnotationSelection(content, selectedText, startOffset, endOffs
   return null;
 }
 
+function validateWritingRevisionPayload(essay, payload) {
+  const revisionType = normalizeWritingRevisionType(payload?.revision_type);
+  const startOffset = parseIntegerField(payload?.start_offset);
+  const endOffset = parseIntegerField(payload?.end_offset);
+  const selectedText = String(payload?.selected_text || '');
+  const replacementText = normalizeOptionalText(payload?.replacement_text);
+  const note = normalizeOptionalText(payload?.note);
+
+  if (!revisionType) return { error: 'revision_type must be replace, delete, insert, or comment' };
+  if (!Number.isInteger(startOffset) || !Number.isInteger(endOffset)) {
+    return { error: 'start_offset and end_offset must be integers' };
+  }
+  if (startOffset < 0 || endOffset > essay.length || startOffset > endOffset) {
+    return { error: 'Revision range is invalid' };
+  }
+
+  if (revisionType === 'insert') {
+    if (startOffset !== endOffset) return { error: 'insert revisions require a zero-width range' };
+    if (!replacementText) return { error: 'replacement_text is required for insert revisions' };
+  } else {
+    if (startOffset >= endOffset) return { error: `${revisionType} revisions require selected text` };
+    if (!selectedText) return { error: 'selected_text is required' };
+    if (essay.slice(startOffset, endOffset) !== selectedText) {
+      return { error: 'selected_text does not match the submission essay at the given offsets' };
+    }
+  }
+
+  if (revisionType === 'replace' && !replacementText) {
+    return { error: 'replacement_text is required for replace revisions' };
+  }
+  if (revisionType === 'comment' && !note) {
+    return { error: 'note is required for comment revisions' };
+  }
+
+  return {
+    revision: {
+      revisionType,
+      selectedText,
+      replacementText,
+      note,
+      startOffset,
+      endOffset,
+    },
+  };
+}
+
 function findOverlappingAnnotation(db, { materialId, startOffset, endOffset, excludeId = null }) {
   const query = excludeId
     ? `SELECT id
@@ -273,6 +343,30 @@ function findOverlappingAnnotation(db, { materialId, startOffset, endOffset, exc
     : [materialId, startOffset, endOffset];
 
   return db.prepare(query).get(...params) || null;
+}
+
+function isTextChangingRevisionType(type) {
+  return ['replace', 'delete', 'insert'].includes(type);
+}
+
+function findOverlappingWritingRevision(db, { submissionId, startOffset, endOffset, revisionType, excludeId = null }) {
+  if (!isTextChangingRevisionType(revisionType)) return null;
+
+  const rows = db.prepare(
+    `SELECT id, start_offset, end_offset
+     FROM writing_revisions
+     WHERE submission_id = ?
+       AND revision_type IN ('replace', 'delete', 'insert')`
+  ).all(submissionId);
+  const skipId = excludeId == null ? null : Number(excludeId);
+
+  return rows.find((row) => {
+    if (skipId != null && Number(row.id) === skipId) return false;
+    if (startOffset === endOffset || row.start_offset === row.end_offset) {
+      return startOffset === row.start_offset;
+    }
+    return startOffset < row.end_offset && endOffset > row.start_offset;
+  }) || null;
 }
 
 function normalizeSmartPastePayloadGroups(payload, requestedWords) {
@@ -628,10 +722,24 @@ function createApp(options = {}) {
       created_at    TEXT DEFAULT (datetime('now')),
       updated_at    TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS writing_revisions (
+      id               INTEGER PRIMARY KEY AUTOINCREMENT,
+      submission_id    INTEGER NOT NULL,
+      revision_type    TEXT NOT NULL,
+      selected_text    TEXT,
+      replacement_text TEXT,
+      note             TEXT,
+      start_offset     INTEGER NOT NULL,
+      end_offset       INTEGER NOT NULL,
+      created_at       TEXT DEFAULT (datetime('now')),
+      updated_at       TEXT DEFAULT (datetime('now'))
+    );
   `);
   ensureColumns(db, 'words', WORD_RICH_COLUMNS);
   ensureColumns(db, 'vocab_drafts', VOCAB_DRAFT_SCHEMA_COLUMNS);
   db.exec('CREATE INDEX IF NOT EXISTS idx_annotations_material_id ON annotations (material_id)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_writing_revisions_submission_id ON writing_revisions (submission_id)');
 
   // ── Helper ───────────────────────────────────────────────────
   const ok  = (res, data) => res.json({ ok: true, data });
@@ -989,9 +1097,94 @@ function createApp(options = {}) {
   });
 
   app.delete('/api/submissions/:id', (req, res) => {
+    db.prepare('DELETE FROM writing_revisions WHERE submission_id = ?').run(req.params.id);
     const info = db.prepare('DELETE FROM submissions WHERE id = ?').run(req.params.id);
     if (info.changes === 0) return err(res, 'Submission not found', 404);
     ok(res, { deleted: req.params.id });
+  });
+
+  app.get('/api/submissions/:id/revisions', (req, res) => {
+    const submission = db.prepare('SELECT id FROM submissions WHERE id = ?').get(req.params.id);
+    if (!submission) return err(res, 'Submission not found', 404);
+
+    const rows = db.prepare(
+      `SELECT *
+       FROM writing_revisions
+       WHERE submission_id = ?
+       ORDER BY start_offset ASC, id ASC`
+    ).all(req.params.id);
+
+    ok(res, rows.map(serializeWritingRevision));
+  });
+
+  app.post('/api/submissions/:id/revisions', (req, res) => {
+    const submission = db.prepare('SELECT id, essay FROM submissions WHERE id = ?').get(req.params.id);
+    if (!submission) return err(res, 'Submission not found', 404);
+
+    const validation = validateWritingRevisionPayload(submission.essay || '', req.body || {});
+    if (validation.error) return err(res, validation.error);
+    const revision = validation.revision;
+
+    if (findOverlappingWritingRevision(db, {
+      submissionId: submission.id,
+      startOffset: revision.startOffset,
+      endOffset: revision.endOffset,
+      revisionType: revision.revisionType,
+    })) {
+      return err(res, 'Writing revision range overlaps an existing text-changing revision');
+    }
+
+    const info = db.prepare(
+      `INSERT INTO writing_revisions (
+        submission_id, revision_type, selected_text, replacement_text, note,
+        start_offset, end_offset, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+    ).run(
+      submission.id,
+      revision.revisionType,
+      revision.selectedText,
+      revision.replacementText,
+      revision.note,
+      revision.startOffset,
+      revision.endOffset
+    );
+
+    const row = db.prepare('SELECT * FROM writing_revisions WHERE id = ?').get(info.lastInsertRowid);
+    ok(res, serializeWritingRevision(row));
+  });
+
+  app.put('/api/writing-revisions/:id', (req, res) => {
+    const existing = db.prepare('SELECT * FROM writing_revisions WHERE id = ?').get(req.params.id);
+    if (!existing) return err(res, 'Writing revision not found', 404);
+
+    const replacementText = req.body?.replacement_text === undefined
+      ? existing.replacement_text || ''
+      : normalizeOptionalText(req.body?.replacement_text);
+    const note = req.body?.note === undefined
+      ? existing.note || ''
+      : normalizeOptionalText(req.body?.note);
+
+    if (existing.revision_type === 'replace' || existing.revision_type === 'insert') {
+      if (!replacementText) return err(res, 'replacement_text is required for this writing revision');
+    }
+    if (existing.revision_type === 'comment' && !note) {
+      return err(res, 'note is required for comment revisions');
+    }
+
+    db.prepare(
+      `UPDATE writing_revisions
+       SET replacement_text = ?, note = ?, updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(replacementText, note, req.params.id);
+
+    const row = db.prepare('SELECT * FROM writing_revisions WHERE id = ?').get(req.params.id);
+    ok(res, serializeWritingRevision(row));
+  });
+
+  app.delete('/api/writing-revisions/:id', (req, res) => {
+    const info = db.prepare('DELETE FROM writing_revisions WHERE id = ?').run(req.params.id);
+    if (info.changes === 0) return err(res, 'Writing revision not found', 404);
+    ok(res, { deleted: Number(req.params.id) });
   });
 
   // ============================================================

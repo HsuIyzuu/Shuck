@@ -108,7 +108,7 @@ test('writing submission uses manual metadata instead of AI scoring', () => {
   assert.match(html, /id="estimated-score"/);
   assert.match(html, /class="writing-score-submit"/);
   assert.match(html, /<button class="btn btn-primary" onclick="submitEssay\(\)" id="submit-btn">Submit<\/button>/);
-  assert.match(html, /1:\['bar chart','line chart','pie chart','table','diagram','map'\]/);
+  assert.match(html, /1:\['bar chart','line chart','pie chart','table','diagram','map','Mixed Charts'\]/);
   assert.match(html, /2:\['double question','Agree\/disagree','discuss both views \+ give opinions','Problems\/solutions','advantages\/disadvantages \+ give opinions'\]/);
   assert.doesNotMatch(html, /Question type/);
   assert.doesNotMatch(html, /Source note/);
