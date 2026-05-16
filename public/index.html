@@ -630,12 +630,46 @@ select { border-radius: 20px; cursor: pointer; }
 }
 
 /* writing */
-.topic-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 1rem; }
-.topic-card { padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; transition: all .2s; background: var(--card); }
-.topic-card:hover { border-color: var(--accent); }
-.topic-card.sel { border-color: var(--accent); background: #fdf3f1; }
-.topic-type { font-size: 10px; text-transform: uppercase; letter-spacing: .07em; color: var(--accent); font-weight: 500; margin-bottom: 4px; }
-.topic-text { font-size: 13px; line-height: 1.5; color: var(--ink); }
+.writing-meta-grid { display: grid; grid-template-columns: 220px 220px; gap: 12px; margin-bottom: 1rem; align-items: end; }
+.writing-meta-grid.is-task-2 { grid-template-columns: 220px 293px; }
+.writing-type-field { position: relative; }
+.writing-type-field select { appearance: none; -webkit-appearance: none; padding-right: 34px; }
+.writing-type-field::after {
+  content: '';
+  position: absolute;
+  right: 14px;
+  bottom: 15px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.writing-prompt-shell { display: grid; gap: 12px; margin-top: 1rem; }
+.writing-prompt-shell.has-images { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; }
+.writing-image-panel { display: none; }
+.writing-prompt-shell.has-images .writing-image-panel { display: block; }
+.writing-image-upload { display: none; margin-top: 1rem; }
+.writing-image-upload.is-visible { display: block; }
+.writing-file-input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none; }
+.writing-file-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.writing-file-status { font-size: 12px; color: var(--muted); }
+.writing-image-preview { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 8px; }
+.writing-image-preview img { display: block; width: 100%; height: auto; border: none; border-radius: 0; background: transparent; }
+.writing-action-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.writing-score-submit { display: flex; gap: 8px; margin-left: auto; align-items: stretch; }
+.writing-score-submit input { width: 140px; height: 37px; }
+.writing-score-submit .btn { height: 37px; display: inline-flex; align-items: center; justify-content: center; }
+.writing-submission-summary { width: 100%; display: grid; grid-template-columns: 74px minmax(120px,1fr) minmax(120px,1fr) 70px 86px 34px; gap: 10px; align-items: center; text-align: left; color: var(--ink); font-family: var(--sans); cursor: pointer; }
+.writing-summary-cell { min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.writing-summary-muted { color: var(--muted); }
+.writing-summary-score { font-family: var(--serif); font-size: 1.35rem; font-weight: 700; color: var(--accent); text-align: center; }
+.writing-delete-btn { justify-self: end; padding: 5px 9px; }
+.writing-submission-detail { margin-top: 1rem; display: grid; gap: 12px; }
+.writing-detail-block { background: var(--cream); padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
+.writing-detail-label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 500; margin-bottom: 5px; }
+.writing-detail-image img { display: block; width: 100%; height: auto; margin-top: 8px; }
 .score-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin-bottom: 1rem; }
 .score-box  { background: var(--cream); border-radius: 12px; padding: 12px; text-align: center; }
 .score-val  { font-family: var(--serif); font-size: 1.5rem; font-weight: 500; color: var(--ink); }
@@ -682,7 +716,9 @@ select { border-radius: 20px; cursor: pointer; }
 @media(max-width:620px) {
   nav { padding: 1rem; flex-wrap: wrap; gap: 8px; }
   .section { padding: 1.5rem 1rem; }
-  .word-grid, .listen-grid, .topic-grid, .score-grid, .draft-grid, .entry-layout, .entry-fields, .smart-paste-grid, .draft-editor-grid, .duplicate-item, .lexicon-toolbar { grid-template-columns: 1fr; }
+  .word-grid, .listen-grid, .writing-meta-grid, .writing-prompt-shell.has-images, .score-grid, .draft-grid, .entry-layout, .entry-fields, .smart-paste-grid, .draft-editor-grid, .duplicate-item, .lexicon-toolbar { grid-template-columns: 1fr; }
+  .writing-score-submit { width: 100%; margin-left: 0; }
+  .writing-score-submit input, .writing-score-submit .btn { flex: 1 1 0; }
   .draft-review-layout { grid-template-columns: 1fr; }
   .draft-review-aside { position: static; top: auto; }
   .lexicon-title-row,
@@ -1070,7 +1106,7 @@ select { border-radius: 20px; cursor: pointer; }
 <!-- WRITING -->
 <div class="section" id="sec-writing">
   <div class="section-title">IELTS <em>writing</em></div>
-  <div class="section-sub">Select a task type and topic, write your response, and get AI band scores on the 4 IELTS criteria.</div>
+  <div class="section-sub">Select a task and type, write, then save your notes and estimated score.</div>
   <div class="subtabs">
     <button class="subtab active" onclick="switchWrite('practice',this)">Practice</button>
     <button class="subtab" onclick="switchWrite('history',this)">My submissions</button>
@@ -1079,23 +1115,50 @@ select { border-radius: 20px; cursor: pointer; }
     <div class="card" style="margin-bottom:1rem">
       <div class="card-label">Task type</div>
       <div style="display:flex;gap:8px;margin-bottom:1.2rem">
-        <button class="btn btn-dark"    id="t1btn" onclick="setTask(1)">Task 1 — Describe data</button>
-        <button class="btn btn-primary" id="t2btn" onclick="setTask(2)">Task 2 — Essay</button>
+        <button class="btn btn-dark"    id="t1btn" onclick="setTask(1)">Task 1</button>
+        <button class="btn btn-primary" id="t2btn" onclick="setTask(2)">Task 2</button>
       </div>
-      <div class="card-label">Choose a topic</div>
-      <div class="topic-grid" id="topic-grid"></div>
-      <div style="margin-top:8px">
-        <label class="form-label">Or paste your own IELTS prompt</label>
-        <textarea id="custom-topic" style="min-height:70px" placeholder="Paste your own topic here…"></textarea>
+      <div class="writing-meta-grid is-task-2" id="writing-meta-grid">
+        <div>
+          <label class="form-label">Source</label>
+          <input type="text" id="source-note" placeholder="Book, test, page">
+        </div>
+        <div class="writing-type-field">
+          <label class="form-label">Type</label>
+          <select id="question-type"></select>
+        </div>
+      </div>
+      <div class="writing-prompt-shell" id="writing-prompt-shell">
+        <div>
+          <label class="form-label">Question</label>
+          <textarea id="question-prompt" style="min-height:120px" placeholder="Paste or write the question here"></textarea>
+        </div>
+        <div class="writing-image-panel">
+          <label class="form-label">Images</label>
+          <div class="writing-image-preview" id="writing-image-preview"></div>
+        </div>
+      </div>
+      <div class="writing-image-upload" id="writing-image-upload">
+        <div class="writing-file-row">
+          <label class="btn btn-outline" for="task-image-input">Add images</label>
+          <span class="writing-file-status" id="writing-file-status">No images selected</span>
+        </div>
+        <input class="writing-file-input" type="file" id="task-image-input" accept="image/*" multiple onchange="handleWritingImages(this.files)">
       </div>
     </div>
     <div class="card">
-      <div class="card-label" id="essay-label">Your essay (Task 2 — 250+ words)</div>
+      <div class="card-label" id="essay-label">Writing</div>
       <textarea id="essay-input" style="min-height:260px" placeholder="Start writing here…" oninput="updateWCount()"></textarea>
-      <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap">
+      <div style="margin-top:1rem">
+        <label class="form-label">Improvement suggestion</label>
+        <textarea id="improvement-note" style="min-height:120px" placeholder="Add feedback, next revision focus, or teacher comments"></textarea>
+      </div>
+      <div class="writing-action-row">
         <span style="font-size:12px;color:var(--muted)" id="wcount">0 words</span>
-        <span style="font-size:12px;color:var(--muted)" id="wtarget">Target: 250+ words</span>
-        <button class="btn btn-primary" style="margin-left:auto" onclick="submitEssay()" id="submit-btn">Get AI score ✦</button>
+        <div class="writing-score-submit">
+          <input type="text" id="estimated-score" placeholder="Score">
+          <button class="btn btn-primary" onclick="submitEssay()" id="submit-btn">Submit</button>
+        </div>
       </div>
     </div>
     <div id="feedback-area"></div>
@@ -1195,6 +1258,8 @@ const DB = {
   deleteExpr:     async (id)   => { await fetch(`${API}/expressions/${id}`,{method:'DELETE'}); },
   getSubmissions: async ()     => { try { const r=await fetch(`${API}/submissions`); return (await r.json()).data||[]; } catch{ return []; } },
   addSubmission:  async (s)    => { await fetch(`${API}/submissions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(s)}); },
+  updateSubmission: async (id,payload) => { await fetch(`${API}/submissions/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); },
+  deleteSubmission: async (id) => { await fetch(`${API}/submissions/${id}`,{method:'DELETE'}); },
   getMaterials:   async ()     => { try { const r=await fetch(`${API}/materials`); return (await r.json()).data||[]; } catch{ return []; } },
   getMaterial:    async (id)   => { const r=await fetch(`${API}/materials/${id}`); return (await r.json()).data; },
   getMaterialAnnotations: async (id) => {
@@ -1223,10 +1288,6 @@ const DB = {
   },
   addMaterial:    async (m)    => { await fetch(`${API}/materials`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)}); },
   deleteMaterial: async (id)   => { await fetch(`${API}/materials/${id}`,{method:'DELETE'}); },
-  ai: async (system, messages) => {
-    const r=await fetch(`${API}/ai`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system,messages,max_tokens:1000})});
-    const j=await r.json(); return j.data?.content?.map(b=>b.text||'').join('')||'';
-  },
 };
 
 // NAV
@@ -2587,36 +2648,83 @@ async function delMaterial(id){
 }
 
 // WRITING
-let currentTask=2,selectedTopic=null;
-const T2=[
-  {type:'Task 2 · Opinion',text:'Some people believe that studying abroad is the best way to learn a language. To what extent do you agree or disagree?'},
-  {type:'Task 2 · Discussion',text:'Some argue that technology is making people less sociable. Others disagree. Discuss both views and give your own opinion.'},
-  {type:'Task 2 · Problem & Solution',text:'Air pollution in cities is a growing problem. What are its main causes and what measures can be taken to address it?'},
-  {type:'Task 2 · Advantages & Disadvantages',text:'Many young people now work from home. What are the advantages and disadvantages of this trend?'},
-];
-const T1=[
-  {type:'Task 1 · Bar chart',text:'The bar chart shows the percentage of students choosing different subjects at a UK university in 2010 and 2020. Summarise the information and make comparisons.'},
-  {type:'Task 1 · Line graph',text:'The graph shows changes in the amount of fish caught in four countries between 1990 and 2015. Summarise the main features.'},
-  {type:'Task 1 · Process',text:'The diagram shows how paper is recycled. Summarise the information by selecting and reporting the main features.'},
-  {type:'Task 1 · Map',text:'The maps show the layout of a town in 1950 and the present day. Summarise the key changes.'},
-];
+let currentTask=2;
+let writingImages=[];
+let activeWritingSubmissionId=null;
+let activeWritingImageSrc='';
+const WRITING_TYPES={
+  1:['bar chart','line chart','pie chart','table','diagram','map','Mixed Charts'],
+  2:['double question','Agree/disagree','discuss both views + give opinions','Problems/solutions','advantages/disadvantages + give opinions'],
+};
+const writingDrafts={
+  1:{sourceNote:'',questionPrompt:'',questionType:'bar chart'},
+  2:{sourceNote:'',questionPrompt:'',questionType:'double question'},
+};
+function saveWritingDraft(){
+  const draft=writingDrafts[currentTask];
+  if(!draft) return;
+  draft.sourceNote=document.getElementById('source-note')?.value||'';
+  draft.questionPrompt=document.getElementById('question-prompt')?.value||'';
+  draft.questionType=document.getElementById('question-type')?.value||WRITING_TYPES[currentTask]?.[0]||'';
+}
+function restoreWritingDraft(){
+  const draft=writingDrafts[currentTask]||{};
+  const sourceInput=document.getElementById('source-note');
+  const promptInput=document.getElementById('question-prompt');
+  const typeSelect=document.getElementById('question-type');
+  if(sourceInput) sourceInput.value=draft.sourceNote||'';
+  if(promptInput) promptInput.value=draft.questionPrompt||'';
+  if(typeSelect) document.getElementById('question-type').value=draft.questionType||WRITING_TYPES[currentTask]?.[0]||'';
+}
 function setTask(n){
-  currentTask=n; selectedTopic=null;
+  const taskChanged=n!==currentTask;
+  saveWritingDraft();
+  currentTask=n;
   document.getElementById('t1btn').className='btn '+(n===1?'btn-primary':'btn-dark');
   document.getElementById('t2btn').className='btn '+(n===2?'btn-primary':'btn-dark');
-  document.getElementById('essay-label').textContent=n===2?'Your essay (Task 2 — 250+ words)':'Your response (Task 1 — 150+ words)';
-  document.getElementById('wtarget').textContent=n===2?'Target: 250+ words':'Target: 150+ words';
-  renderTopics();
+  document.getElementById('essay-label').textContent='Writing';
+  document.getElementById('writing-meta-grid').classList.toggle('is-task-2', n===2);
+  document.getElementById('writing-image-upload').classList.toggle('is-visible', n===1);
+  if(taskChanged){
+    writingImages=[];
+    const input=document.getElementById('task-image-input');
+    if(input) input.value='';
+    renderWritingImages();
+  }
+  renderWritingTypes();
+  restoreWritingDraft();
 }
-function renderTopics(){
-  const topics=currentTask===2?T2:T1;
-  document.getElementById('topic-grid').innerHTML=topics.map((t,i)=>`
-    <div class="topic-card" onclick="selectTopic(${i},this)">
-      <div class="topic-type">${t.type}</div>
-      <div class="topic-text">${t.text}</div>
-    </div>`).join('');
+function renderWritingTypes(){
+  const select=document.getElementById('question-type');
+  if(!select) return;
+  select.innerHTML=(WRITING_TYPES[currentTask]||[]).map(type=>`<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`).join('');
 }
-function selectTopic(i,el){ selectedTopic=(currentTask===2?T2:T1)[i]; document.querySelectorAll('.topic-card').forEach(c=>c.classList.remove('sel')); el.classList.add('sel'); document.getElementById('custom-topic').value=''; }
+function renderWritingImages(){
+  const shell=document.getElementById('writing-prompt-shell');
+  const preview=document.getElementById('writing-image-preview');
+  const status=document.getElementById('writing-file-status');
+  if(!shell || !preview) return;
+  shell.classList.toggle('has-images', currentTask===1 && writingImages.length>0);
+  preview.innerHTML=writingImages.map((src,index)=>`<img src="${escapeHtml(src)}" alt="Task 1 image ${index+1}">`).join('');
+  if(status) status.textContent=writingImages.length?`${writingImages.length} image${writingImages.length>1?'s':''} selected`:'No images selected';
+}
+function handleWritingImages(files){
+  const selected=[...(files||[])].slice(0,2);
+  if(!selected.length){ writingImages=[]; renderWritingImages(); return; }
+  Promise.all(selected.map(file=>new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=reject;
+    reader.readAsDataURL(file);
+  }))).then(images=>{
+    writingImages=images;
+    renderWritingImages();
+  }).catch(()=>{
+    writingImages=[];
+    renderWritingImages();
+    alert('Could not load those images.');
+  });
+}
 function updateWCount(){ const n=document.getElementById('essay-input').value.trim().split(/\s+/).filter(Boolean).length; document.getElementById('wcount').textContent=n+' words'; }
 function switchWrite(panel,el){
   document.getElementById('write-practice').style.display=panel==='practice'?'block':'none';
@@ -2625,42 +2733,68 @@ function switchWrite(panel,el){
   el?.classList.add('active');
   if(panel==='history') renderSubmissions();
 }
+function toggleWritingSubmission(id){
+  activeWritingSubmissionId=activeWritingSubmissionId===id?null:id;
+  renderSubmissions();
+}
+function showWritingImage(src){
+  activeWritingImageSrc=src||'';
+  renderSubmissions();
+}
+async function deleteWritingSubmission(id){
+  if(!confirm('Delete this submission?')) return;
+  await DB.deleteSubmission(id);
+  if(activeWritingSubmissionId===id) activeWritingSubmissionId=null;
+  if(activeWritingImageSrc) activeWritingImageSrc='';
+  renderSubmissions();
+}
+async function saveWritingImprovement(id){
+  const s=(await DB.getSubmissions()).find(item=>Number(item.id)===Number(id));
+  if(!s) return;
+  const input=document.getElementById(`writing-improvement-${Number(id)}`);
+  const nextImprovement=input?.value||'';
+  await DB.updateSubmission(id,{scores:{...s.scores,improvements:nextImprovement}});
+  renderSubmissions();
+}
 async function submitEssay(){
+  saveWritingDraft();
   const essay=document.getElementById('essay-input').value.trim();
-  const topic=document.getElementById('custom-topic').value.trim()||selectedTopic?.text;
-  if(!topic){alert('Please select or enter a topic first.');return;}
+  const sourceNote=document.getElementById('source-note').value.trim();
+  const questionType=document.getElementById('question-type').value;
+  const questionPrompt=document.getElementById('question-prompt').value.trim();
+  const improvementNote=document.getElementById('improvement-note').value.trim();
+  const estimatedScore=document.getElementById('estimated-score').value.trim();
   if(!essay||essay.split(/\s+/).length<30){alert('Please write more before submitting.');return;}
   const btn=document.getElementById('submit-btn'),area=document.getElementById('feedback-area');
   btn.disabled=true;
-  area.innerHTML=`<div class="loading"><div class="dots"><span></span><span></span><span></span></div> Scoring your essay…</div>`;
+  area.innerHTML=`<div class="loading"><div class="dots"><span></span><span></span><span></span></div> Saving your submission…</div>`;
   try{
-    const raw=await DB.ai(
-      'You are an expert IELTS examiner. Score strictly using official band descriptors. Respond ONLY with valid JSON, no markdown.',
-      [{role:'user',content:`IELTS Task ${currentTask} prompt: "${topic}"\n\nStudent essay:\n"${essay}"\n\nReturn JSON: {"task_achievement":<1-9>,"coherence_cohesion":<1-9>,"lexical_resource":<1-9>,"grammatical_range":<1-9>,"overall":<avg to nearest 0.5>,"strengths":"...","improvements":"...","tip":"..."}`}]
-    );
-    const result=JSON.parse(raw.replace(/```json|```/g,'').trim());
+    const result={
+      overall:estimatedScore,
+      improvements:improvementNote,
+      question_type:questionType,
+      source_note:sourceNote,
+      question_prompt:questionPrompt,
+      images:currentTask===1?writingImages:[],
+    };
+    const topic=[questionType,sourceNote,questionPrompt].filter(Boolean).join(' · ');
+    await DB.addSubmission({task:currentTask,topic,essay,scores:result});
     area.innerHTML=`
       <div class="card" style="margin-top:1rem">
-        <div class="card-label">IELTS band scores</div>
-        <div class="score-grid">
-          <div class="score-box"><div class="score-val">${result.task_achievement}</div><div class="score-lbl">Task Achievement</div></div>
-          <div class="score-box"><div class="score-val">${result.coherence_cohesion}</div><div class="score-lbl">Coherence & Cohesion</div></div>
-          <div class="score-box"><div class="score-val">${result.lexical_resource}</div><div class="score-lbl">Lexical Resource</div></div>
-          <div class="score-box"><div class="score-val">${result.grammatical_range}</div><div class="score-lbl">Grammar Range</div></div>
+        <div class="card-label">Submission saved</div>
+        <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:1rem">
+          <div>
+            <div style="font-size:13px;color:var(--muted)">Task ${currentTask} · ${escapeHtml(questionType)}</div>
+            ${sourceNote?`<div style="font-size:13px;line-height:1.6;margin-top:6px">${escapeHtml(sourceNote)}</div>`:''}
+            ${questionPrompt?`<div style="font-size:13px;line-height:1.6;margin-top:6px">${escapeHtml(questionPrompt)}</div>`:''}
+          </div>
+          ${estimatedScore?`<div style="text-align:right"><span style="font-family:var(--serif);font-size:2.2rem;font-weight:700;color:var(--accent)">${escapeHtml(estimatedScore)}</span><div style="font-size:12px;color:var(--muted)">Estimated score</div></div>`:''}
         </div>
-        <div style="text-align:center;margin-bottom:1.2rem">
-          <span style="font-family:var(--serif);font-size:2.8rem;font-weight:700;color:var(--accent)">${result.overall}</span>
-          <span style="font-size:13px;color:var(--muted);margin-left:8px">Overall Band</span>
-        </div>
-        <div style="font-size:14px;line-height:1.8">
-          <p style="margin-bottom:.8rem"><strong>Strengths:</strong> ${result.strengths}</p>
-          <p style="margin-bottom:.8rem"><strong>To improve:</strong> ${result.improvements}</p>
-          <p><strong>Top tip:</strong> ${result.tip}</p>
-        </div>
+        ${currentTask===1&&writingImages.length?`<div class="writing-image-preview" style="margin-bottom:1rem">${writingImages.map((src,index)=>`<img src="${escapeHtml(src)}" alt="Task 1 image ${index+1}">`).join('')}</div>`:''}
+        ${improvementNote?`<div style="font-size:14px;line-height:1.8"><strong>To improve:</strong> ${escapeHtml(improvementNote)}</div>`:''}
       </div>`;
-    await DB.addSubmission({task:currentTask,topic,essay,scores:result});
   }catch(e){
-    area.innerHTML=`<div class="card" style="color:var(--accent)">Could not get feedback — make sure server.js is running and OPENAI_API_KEY is set.</div>`;
+    area.innerHTML=`<div class="card" style="color:var(--accent)">Could not save this submission. Please make sure the local server is running.</div>`;
   }
   btn.disabled=false;
 }
@@ -2669,27 +2803,57 @@ async function renderSubmissions(){
   const list=document.getElementById('sub-list'),empty=document.getElementById('sub-empty');
   if(!subs.length){list.innerHTML='';empty.style.display='block';return;}
   empty.style.display='none';
-  list.innerHTML=subs.map(s=>`
-    <div class="card" style="margin-bottom:.8rem">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-        <div>
-          <span style="font-size:11px;background:var(--cream);padding:3px 10px;border-radius:10px;color:var(--muted);font-weight:500">Task ${s.task}</span>
-          <span style="font-size:11px;color:var(--muted);margin-left:8px">${(s.date||'').slice(0,10)}</span>
+  list.innerHTML=subs.map(s=>{
+    const score=s.scores?.overall;
+    const questionType=s.scores?.question_type;
+    const improvement=s.scores?.improvements;
+    const question=s.scores?.question_prompt || s.topic || '';
+    const source=s.scores?.source_note || '';
+    const images=Array.isArray(s.scores?.images)?s.scores.images:[];
+    const isOpen=activeWritingSubmissionId===s.id;
+    const hasCriteria=['task_achievement','coherence_cohesion','lexical_resource','grammatical_range'].some(key=>s.scores?.[key]);
+    return `
+      <div class="card" style="margin-bottom:.8rem">
+        <div class="writing-submission-summary" onclick="toggleWritingSubmission(${Number(s.id)})">
+          <span class="writing-summary-cell">Task ${escapeHtml(s.task)}</span>
+          <span class="writing-summary-cell">${escapeHtml(questionType||'')}</span>
+          <span class="writing-summary-cell writing-summary-muted">${escapeHtml(source||'')}</span>
+          <span class="writing-summary-cell writing-summary-score">${escapeHtml(score||'')}</span>
+          <span class="writing-summary-cell writing-summary-muted">${escapeHtml((s.date||'').slice(0,10))}</span>
+          <button class="btn-ghost writing-delete-btn" onclick="event.stopPropagation();deleteWritingSubmission(${Number(s.id)})">×</button>
         </div>
-        <span style="font-family:var(--serif);font-size:1.6rem;font-weight:700;color:var(--accent)">Band ${s.scores?.overall}</span>
-      </div>
-      <div style="font-size:13px;color:var(--muted);margin-bottom:10px;line-height:1.5">${(s.topic||'').slice(0,120)}…</div>
-      <div class="score-grid" style="gap:6px">
-        <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${s.scores?.task_achievement}</div><div class="score-lbl">Task</div></div>
-        <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${s.scores?.coherence_cohesion}</div><div class="score-lbl">Coherence</div></div>
-        <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${s.scores?.lexical_resource}</div><div class="score-lbl">Lexical</div></div>
-        <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${s.scores?.grammatical_range}</div><div class="score-lbl">Grammar</div></div>
-      </div>
-    </div>`).join('');
+        ${isOpen?`
+          <div class="writing-submission-detail">
+            <div class="writing-detail-question">
+              <div class="writing-detail-label">Question</div>
+              <div class="writing-detail-block">${escapeHtml(question)}</div>
+            </div>
+            ${images.length?`<div class="writing-detail-image">${images.map((src,index)=>`<button class="btn btn-outline" style="margin-right:8px;margin-bottom:8px" onclick="event.stopPropagation();showWritingImage('${escapeHtml(src)}')">View image ${index+1}</button>`).join('')}${activeWritingImageSrc?`<img src="${escapeHtml(activeWritingImageSrc)}" alt="Task image">`:''}</div>`:''}
+            <div class="writing-detail-essay">
+              <div class="writing-detail-label">Writing</div>
+              <div class="writing-detail-block">${escapeHtml(s.essay||'')}</div>
+            </div>
+            <div class="writing-detail-improvement">
+              <div class="writing-detail-label">Improvement suggestion</div>
+              <textarea id="writing-improvement-${Number(s.id)}" style="min-height:110px">${escapeHtml(improvement||'')}</textarea>
+              <div style="display:flex;justify-content:flex-end;margin-top:8px">
+                <button class="btn btn-outline" onclick="saveWritingImprovement(${Number(s.id)})">Save suggestion</button>
+              </div>
+            </div>
+          </div>`:''}
+        ${hasCriteria?`
+          <div class="score-grid" style="gap:6px">
+            <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${escapeHtml(s.scores?.task_achievement)}</div><div class="score-lbl">Task</div></div>
+            <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${escapeHtml(s.scores?.coherence_cohesion)}</div><div class="score-lbl">Coherence</div></div>
+            <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${escapeHtml(s.scores?.lexical_resource)}</div><div class="score-lbl">Lexical</div></div>
+            <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${escapeHtml(s.scores?.grammatical_range)}</div><div class="score-lbl">Grammar</div></div>
+          </div>`:''}
+      </div>`;
+  }).join('');
 }
 
 // INIT
-async function init(){ bindReadingEvents(); await seedWords(); renderWords(); renderTopics(); }
+async function init(){ bindReadingEvents(); await seedWords(); renderWords(); renderWritingTypes(); }
 init();
 </script>
 </body>

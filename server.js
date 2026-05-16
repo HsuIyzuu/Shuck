@@ -971,6 +971,23 @@ function createApp(options = {}) {
     ok(res, { ...row, scores: JSON.parse(row.scores || 'null') });
   });
 
+  app.put('/api/submissions/:id', (req, res) => {
+    const existing = db.prepare('SELECT * FROM submissions WHERE id = ?').get(req.params.id);
+    if (!existing) return err(res, 'Submission not found', 404);
+
+    const scores = req.body?.scores === undefined
+      ? JSON.parse(existing.scores || 'null')
+      : req.body.scores;
+
+    db.prepare('UPDATE submissions SET scores = ? WHERE id = ?').run(
+      JSON.stringify(scores || null),
+      req.params.id
+    );
+
+    const row = db.prepare('SELECT * FROM submissions WHERE id = ?').get(req.params.id);
+    ok(res, { ...row, scores: JSON.parse(row.scores || 'null') });
+  });
+
   app.delete('/api/submissions/:id', (req, res) => {
     const info = db.prepare('DELETE FROM submissions WHERE id = ?').run(req.params.id);
     if (info.changes === 0) return err(res, 'Submission not found', 404);
@@ -1075,32 +1092,6 @@ function createApp(options = {}) {
     const info = db.prepare('DELETE FROM annotations WHERE id = ?').run(req.params.id);
     if (info.changes === 0) return err(res, 'Annotation not found', 404);
     ok(res, { deleted: Number(req.params.id) });
-  });
-
-  // ============================================================
-  // OPENAI PROXY — keeps your API key secret on the server
-  // ============================================================
-  app.post('/api/ai', async (req, res) => {
-    const { system, messages, max_tokens } = req.body;
-
-    try {
-      const formattedMessages = (messages || []).map((message) => ({
-        role: message.role,
-        content: Array.isArray(message.content)
-          ? message.content
-          : [{ type: 'input_text', text: String(message.content || '') }],
-      }));
-
-      const outputText = await createOpenAIResponse({
-        instructions: system,
-        input: formattedMessages,
-        maxOutputTokens: max_tokens || 1000,
-      });
-
-      ok(res, { content: [{ text: outputText }] });
-    } catch (e) {
-      err(res, 'AI request failed: ' + e.message, 500);
-    }
   });
 
   app.closeDb = () => db.close();
