@@ -670,6 +670,19 @@ select { border-radius: 20px; cursor: pointer; }
 .writing-detail-block { background: var(--cream); padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
 .writing-detail-label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 500; margin-bottom: 5px; }
 .writing-detail-image img { display: block; width: 100%; height: auto; margin-top: 8px; }
+.writing-revision-stage { display: grid; grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) minmax(120px, 190px); gap: 14px; align-items: start; margin-top: 1rem; }
+.writing-revision-rail { display: grid; gap: 10px; }
+.writing-revision-page { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.15rem 1.2rem; min-height: 280px; font-size: 14px; line-height: 2; white-space: pre-wrap; outline: none; }
+.writing-revision-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+.writing-revision-delete { background: #fde8e5; color: #9b2f20; text-decoration: line-through; padding: 1px 3px; border-radius: 4px; }
+.writing-revision-insert { background: #e6f4ed; color: #235c43; padding: 1px 3px; border-radius: 4px; }
+.writing-revision-comment { background: #fff7ed; border-bottom: 1px solid #f59e0b; padding: 1px 2px; border-radius: 4px; }
+.writing-revision-comment-marker { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; margin-left: 3px; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 10px; font-family: var(--sans); vertical-align: super; }
+.writing-revision-note-chip { background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; padding: 10px; font-size: 12px; line-height: 1.55; }
+.writing-revision-note-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; margin-bottom: 5px; }
+.writing-revision-empty { color: var(--muted); font-size: 12px; line-height: 1.6; padding: 10px; border: 1px dashed var(--border); border-radius: 10px; }
+.writing-revision-context { display: grid; gap: 8px; margin-bottom: 12px; }
+.writing-revision-context img { display: block; width: 100%; height: auto; margin-top: 8px; }
 .score-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin-bottom: 1rem; }
 .score-box  { background: var(--cream); border-radius: 12px; padding: 12px; text-align: center; }
 .score-val  { font-family: var(--serif); font-size: 1.5rem; font-weight: 500; color: var(--ink); }
@@ -711,12 +724,13 @@ select { border-radius: 20px; cursor: pointer; }
     flex-direction: column;
   }
   .reading-page-copy { text-align: left; }
+  .writing-revision-stage { grid-template-columns: 1fr; }
 }
 
 @media(max-width:620px) {
   nav { padding: 1rem; flex-wrap: wrap; gap: 8px; }
   .section { padding: 1.5rem 1rem; }
-  .word-grid, .listen-grid, .writing-meta-grid, .writing-prompt-shell.has-images, .score-grid, .draft-grid, .entry-layout, .entry-fields, .smart-paste-grid, .draft-editor-grid, .duplicate-item, .lexicon-toolbar { grid-template-columns: 1fr; }
+  .word-grid, .listen-grid, .writing-meta-grid, .writing-prompt-shell.has-images, .writing-revision-stage, .score-grid, .draft-grid, .entry-layout, .entry-fields, .smart-paste-grid, .draft-editor-grid, .duplicate-item, .lexicon-toolbar { grid-template-columns: 1fr; }
   .writing-score-submit { width: 100%; margin-left: 0; }
   .writing-score-submit input, .writing-score-submit .btn { flex: 1 1 0; }
   .draft-review-layout { grid-template-columns: 1fr; }
@@ -1166,11 +1180,13 @@ select { border-radius: 20px; cursor: pointer; }
   <div id="write-history" style="display:none">
     <div id="sub-list"></div>
     <div class="empty" id="sub-empty"><div class="empty-icon">✍️</div><p>No submissions yet.</p></div>
+    <div id="writing-revision-mode" style="display:none"></div>
   </div>
 </div>
 
 <script src="listening-diff.js"></script>
 <script src="reading-annotations.js"></script>
+<script src="writing-revisions.js"></script>
 <script>
 const API = '/api';
 const SMART_PASTE_PROMPT_TEMPLATE = `You are a vocabulary assistant for an English learner building a personal word notebook.
@@ -1260,6 +1276,30 @@ const DB = {
   addSubmission:  async (s)    => { await fetch(`${API}/submissions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(s)}); },
   updateSubmission: async (id,payload) => { await fetch(`${API}/submissions/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); },
   deleteSubmission: async (id) => { await fetch(`${API}/submissions/${id}`,{method:'DELETE'}); },
+  getWritingRevisions: async (id) => {
+    const r=await fetch(`${API}/submissions/${id}/revisions`);
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not load revisions.');
+    return j.data||[];
+  },
+  addWritingRevision: async (id,payload) => {
+    const r=await fetch(`${API}/submissions/${id}/revisions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not save revision.');
+    return j.data;
+  },
+  updateWritingRevision: async (id,payload) => {
+    const r=await fetch(`${API}/writing-revisions/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not update revision.');
+    return j.data;
+  },
+  deleteWritingRevision: async (id) => {
+    const r=await fetch(`${API}/writing-revisions/${id}`,{method:'DELETE'});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not delete revision.');
+    return j.data;
+  },
   getMaterials:   async ()     => { try { const r=await fetch(`${API}/materials`); return (await r.json()).data||[]; } catch{ return []; } },
   getMaterial:    async (id)   => { const r=await fetch(`${API}/materials/${id}`); return (await r.json()).data; },
   getMaterialAnnotations: async (id) => {
@@ -2652,6 +2692,13 @@ let currentTask=2;
 let writingImages=[];
 let activeWritingSubmissionId=null;
 let activeWritingImageSrc='';
+let writingRevisionState={
+  submission:null,
+  revisions:[],
+  activeRevisionId:null,
+  pendingSelection:null,
+};
+let writingRevisionCache={};
 const WRITING_TYPES={
   1:['bar chart','line chart','pie chart','table','diagram','map','Mixed Charts'],
   2:['double question','Agree/disagree','discuss both views + give opinions','Problems/solutions','advantages/disadvantages + give opinions'],
@@ -2729,6 +2776,9 @@ function updateWCount(){ const n=document.getElementById('essay-input').value.tr
 function switchWrite(panel,el){
   document.getElementById('write-practice').style.display=panel==='practice'?'block':'none';
   document.getElementById('write-history').style.display=panel==='history'?'block':'none';
+  document.getElementById('writing-revision-mode').style.display='none';
+  document.getElementById('sub-list').style.display='block';
+  document.getElementById('sub-empty').style.display='block';
   document.querySelectorAll('#sec-writing .subtab').forEach(b=>b.classList.remove('active'));
   el?.classList.add('active');
   if(panel==='history') renderSubmissions();
@@ -2755,6 +2805,163 @@ async function saveWritingImprovement(id){
   const nextImprovement=input?.value||'';
   await DB.updateSubmission(id,{scores:{...s.scores,improvements:nextImprovement}});
   renderSubmissions();
+}
+function renderWritingRevisionSegments(essay,revisions){
+  const segments=WritingRevisions.buildWritingRevisionSegments(essay||'', revisions||[]);
+  return segments.map(segment=>{
+    const text=escapeHtml(segment.text||'');
+    if(segment.type==='delete') return `<span class="writing-revision-delete" data-writing-revision-id="${Number(segment.revision?.id)||0}">${text}</span>`;
+    if(segment.type==='insert') return `<span class="writing-revision-insert" data-writing-revision-id="${Number(segment.revision?.id)||0}">${text}</span>`;
+    if(segment.type==='comment'){
+      const number=segment.revision?.annotation_number||'';
+      return `<span class="writing-revision-comment" data-writing-revision-id="${Number(segment.revision?.id)||0}">${text}<sup class="writing-revision-comment-marker">${escapeHtml(number)}</sup></span>`;
+    }
+    return text;
+  }).join('');
+}
+function renderWritingRevisionRails(revisions,editable=false){
+  const rails=WritingRevisions.distributeWritingCommentsAcrossRails(revisions||[]);
+  const renderRail=(items)=>items.length?items.map(revision=>`
+    <div class="writing-revision-note-chip" data-writing-revision-id="${Number(revision.id)}">
+      <div class="writing-revision-note-head">
+        <span>Note ${escapeHtml(revision.annotation_number)}</span>
+        ${editable?`<button class="btn-ghost" onclick="deleteWritingRevision(${Number(revision.id)})">Delete</button>`:''}
+      </div>
+      <div>${escapeHtml(revision.note||'')}</div>
+    </div>`).join(''):`<div class="writing-revision-empty">No notes</div>`;
+  return {left:renderRail(rails.left),right:renderRail(rails.right)};
+}
+function getWritingRevisionRangeText(range){
+  if(!range) return '';
+  const fragment=range.cloneContents();
+  fragment.querySelectorAll?.('.writing-revision-insert,.writing-revision-comment-marker').forEach(node=>node.remove());
+  return fragment.textContent || '';
+}
+function getWritingRevisionSelectionDetails({allowCollapsed=false}={}){
+  const root=document.getElementById('writing-revision-page');
+  const selection=window.getSelection();
+  if(!root || !selection || selection.rangeCount===0) return null;
+  if(selection.isCollapsed && !allowCollapsed) return null;
+  const range=selection.getRangeAt(0);
+  const common=range.commonAncestorContainer;
+  if(common!==root && !root.contains(common)) return null;
+  const probe=document.createRange();
+  probe.selectNodeContents(root);
+  probe.setEnd(range.startContainer, range.startOffset);
+  const rawText=getWritingRevisionRangeText(range);
+  const leadingWhitespace=(rawText.match(/^\s*/)?.[0] || '').length;
+  const trailingWhitespace=(rawText.match(/\s*$/)?.[0] || '').length;
+  const selectedText=rawText.slice(leadingWhitespace, rawText.length-trailingWhitespace);
+  const startOffset=getWritingRevisionRangeText(probe).length + leadingWhitespace;
+  const endOffset=startOffset + selectedText.length;
+  if(!allowCollapsed && !selectedText) return null;
+  return {selected_text:selectedText,start_offset:startOffset,end_offset:endOffset};
+}
+async function openWritingRevisionMode(id){
+  const submissions=await DB.getSubmissions();
+  const submission=submissions.find(item=>Number(item.id)===Number(id));
+  if(!submission) return;
+  const revisions=await DB.getWritingRevisions(id);
+  writingRevisionState={submission,revisions,activeRevisionId:null,pendingSelection:null};
+  writingRevisionCache[id]=revisions;
+  document.getElementById('sub-list').style.display='none';
+  document.getElementById('sub-empty').style.display='none';
+  document.getElementById('writing-revision-mode').style.display='block';
+  renderWritingRevisionMode();
+}
+function closeWritingRevisionMode(){
+  writingRevisionState={submission:null,revisions:[],activeRevisionId:null,pendingSelection:null};
+  document.getElementById('writing-revision-mode').style.display='none';
+  document.getElementById('sub-list').style.display='block';
+  renderSubmissions();
+}
+function renderWritingRevisionMode(){
+  const host=document.getElementById('writing-revision-mode');
+  const s=writingRevisionState.submission;
+  if(!host || !s){ return; }
+  const question=s.scores?.question_prompt || s.topic || '';
+  const images=Array.isArray(s.scores?.images)?s.scores.images:[];
+  const rails=renderWritingRevisionRails(writingRevisionState.revisions,true);
+  host.innerHTML=`
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
+        <div>
+          <div class="card-label">Revision mode</div>
+          <div style="font-family:var(--serif);font-size:1.35rem">Task ${escapeHtml(s.task)} · ${escapeHtml(s.scores?.question_type||'Writing')}</div>
+        </div>
+        <button class="btn btn-outline" onclick="closeWritingRevisionMode()">Back</button>
+      </div>
+      <div class="writing-revision-context">
+        ${question?`<div class="writing-detail-block">${escapeHtml(question)}</div>`:''}
+        ${images.length?`<div>${images.map((src,index)=>`<img src="${escapeHtml(src)}" alt="Task image ${index+1}">`).join('')}</div>`:''}
+      </div>
+      <div class="writing-revision-toolbar">
+        <button class="btn btn-outline" onclick="createWritingReplaceRevision()">Replace</button>
+        <button class="btn btn-outline" onclick="createWritingDeleteRevision()">Delete</button>
+        <button class="btn btn-outline" onclick="createWritingInsertRevision()">Insert</button>
+        <button class="btn btn-outline" onclick="createWritingCommentRevision()">Comment</button>
+        <button class="btn btn-primary" onclick="closeWritingRevisionMode()">Save</button>
+      </div>
+      <div class="writing-revision-stage">
+        <aside class="writing-revision-rail">${rails.left}</aside>
+        <div class="writing-revision-page" id="writing-revision-page" tabindex="0">${renderWritingRevisionSegments(s.essay||'', writingRevisionState.revisions)}</div>
+        <aside class="writing-revision-rail">${rails.right}</aside>
+      </div>
+    </div>`;
+}
+async function createWritingRevision(payload){
+  const s=writingRevisionState.submission;
+  if(!s) return;
+  try{
+    const created=await DB.addWritingRevision(s.id,payload);
+    writingRevisionState.revisions=[...writingRevisionState.revisions,created];
+    writingRevisionCache[s.id]=writingRevisionState.revisions;
+    window.getSelection()?.removeAllRanges();
+    renderWritingRevisionMode();
+  }catch(error){
+    alert(error.message || 'Could not save revision.');
+  }
+}
+function createWritingReplaceRevision(){
+  const range=getWritingRevisionSelectionDetails();
+  if(!range){ alert('Select text to replace.'); return; }
+  const replacement=prompt('Replacement text');
+  if(replacement===null) return;
+  if(!replacement.trim()){ alert('Replacement text cannot be empty.'); return; }
+  createWritingRevision({...range,revision_type:'replace',replacement_text:replacement.trim()});
+}
+function createWritingDeleteRevision(){
+  const range=getWritingRevisionSelectionDetails();
+  if(!range){ alert('Select text to delete.'); return; }
+  createWritingRevision({...range,revision_type:'delete'});
+}
+function createWritingInsertRevision(){
+  const range=getWritingRevisionSelectionDetails({allowCollapsed:true});
+  if(!range){ alert('Place the cursor or select nearby text for the insertion point.'); return; }
+  const insertion=prompt('Inserted text');
+  if(insertion===null) return;
+  if(!insertion.trim()){ alert('Inserted text cannot be empty.'); return; }
+  const offset=range.selected_text ? range.end_offset : range.start_offset;
+  createWritingRevision({revision_type:'insert',selected_text:'',replacement_text:insertion.trim(),start_offset:offset,end_offset:offset});
+}
+function createWritingCommentRevision(){
+  const range=getWritingRevisionSelectionDetails();
+  if(!range){ alert('Select text to comment on.'); return; }
+  const note=prompt('Comment');
+  if(note===null) return;
+  if(!note.trim()){ alert('Comment cannot be empty.'); return; }
+  createWritingRevision({...range,revision_type:'comment',note:note.trim()});
+}
+async function deleteWritingRevision(id){
+  if(!confirm('Delete this revision?')) return;
+  try{
+    await DB.deleteWritingRevision(id);
+    writingRevisionState.revisions=writingRevisionState.revisions.filter(revision=>Number(revision.id)!==Number(id));
+    if(writingRevisionState.submission) writingRevisionCache[writingRevisionState.submission.id]=writingRevisionState.revisions;
+    renderWritingRevisionMode();
+  }catch(error){
+    alert(error.message || 'Could not delete revision.');
+  }
 }
 async function submitEssay(){
   saveWritingDraft();
@@ -2803,6 +3010,15 @@ async function renderSubmissions(){
   const list=document.getElementById('sub-list'),empty=document.getElementById('sub-empty');
   if(!subs.length){list.innerHTML='';empty.style.display='block';return;}
   empty.style.display='none';
+  const revisionEntries=await Promise.all(subs.map(async s=>{
+    try{
+      const revisions=await DB.getWritingRevisions(s.id);
+      return [s.id,revisions];
+    }catch{
+      return [s.id,writingRevisionCache[s.id]||[]];
+    }
+  }));
+  writingRevisionCache=Object.fromEntries(revisionEntries);
   list.innerHTML=subs.map(s=>{
     const score=s.scores?.overall;
     const questionType=s.scores?.question_type;
@@ -2810,6 +3026,8 @@ async function renderSubmissions(){
     const question=s.scores?.question_prompt || s.topic || '';
     const source=s.scores?.source_note || '';
     const images=Array.isArray(s.scores?.images)?s.scores.images:[];
+    const revisions=writingRevisionCache[s.id]||[];
+    const revisionRails=renderWritingRevisionRails(revisions,false);
     const isOpen=activeWritingSubmissionId===s.id;
     const hasCriteria=['task_achievement','coherence_cohesion','lexical_resource','grammatical_range'].some(key=>s.scores?.[key]);
     return `
@@ -2822,17 +3040,25 @@ async function renderSubmissions(){
           <span class="writing-summary-cell writing-summary-muted">${escapeHtml((s.date||'').slice(0,10))}</span>
           <button class="btn-ghost writing-delete-btn" onclick="event.stopPropagation();deleteWritingSubmission(${Number(s.id)})">×</button>
         </div>
-        ${isOpen?`
-          <div class="writing-submission-detail">
-            <div class="writing-detail-question">
-              <div class="writing-detail-label">Question</div>
-              <div class="writing-detail-block">${escapeHtml(question)}</div>
-            </div>
-            ${images.length?`<div class="writing-detail-image">${images.map((src,index)=>`<button class="btn btn-outline" style="margin-right:8px;margin-bottom:8px" onclick="event.stopPropagation();showWritingImage('${escapeHtml(src)}')">View image ${index+1}</button>`).join('')}${activeWritingImageSrc?`<img src="${escapeHtml(activeWritingImageSrc)}" alt="Task image">`:''}</div>`:''}
-            <div class="writing-detail-essay">
-              <div class="writing-detail-label">Writing</div>
-              <div class="writing-detail-block">${escapeHtml(s.essay||'')}</div>
-            </div>
+            ${isOpen?`
+              <div class="writing-submission-detail">
+                <div class="writing-detail-question">
+                  <div class="writing-detail-label">Question</div>
+                  <div class="writing-detail-block">${escapeHtml(question)}</div>
+                </div>
+                ${images.length?`<div class="writing-detail-image">${images.map((src,index)=>`<button class="btn btn-outline" style="margin-right:8px;margin-bottom:8px" onclick="event.stopPropagation();showWritingImage('${escapeHtml(src)}')">View image ${index+1}</button>`).join('')}${activeWritingImageSrc?`<img src="${escapeHtml(activeWritingImageSrc)}" alt="Task image">`:''}</div>`:''}
+                <div class="writing-detail-essay">
+                  <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:5px">
+                    <div class="writing-detail-label" style="margin-bottom:0">Writing</div>
+                    <button class="btn btn-outline" onclick="event.stopPropagation();openWritingRevisionMode(${Number(s.id)})">Revise</button>
+                  </div>
+                  ${revisions.length?`
+                    <div class="writing-revision-stage">
+                      <aside class="writing-revision-rail">${revisionRails.left}</aside>
+                      <div class="writing-revision-page">${renderWritingRevisionSegments(s.essay||'', revisions)}</div>
+                      <aside class="writing-revision-rail">${revisionRails.right}</aside>
+                    </div>`:`<div class="writing-detail-block">${escapeHtml(s.essay||'')}</div>`}
+                </div>
             <div class="writing-detail-improvement">
               <div class="writing-detail-label">Improvement suggestion</div>
               <textarea id="writing-improvement-${Number(s.id)}" style="min-height:110px">${escapeHtml(improvement||'')}</textarea>

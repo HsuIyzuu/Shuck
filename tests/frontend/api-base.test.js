@@ -150,14 +150,24 @@ test('writing task switch keeps separate text drafts but does not retain images'
 test('writing history renders compact summaries and expandable submission details', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
 
+  assert.match(html, /<script src="writing-revisions\.js"><\/script>/);
   assert.match(html, /let activeWritingSubmissionId=null;/);
+  assert.match(html, /let writingRevisionState=\{/);
   assert.match(html, /let activeWritingImageSrc='';/);
   assert.match(html, /function toggleWritingSubmission\(id\)/);
+  assert.match(html, /function openWritingRevisionMode\(id\)/);
+  assert.match(html, /function renderWritingRevisionMode\(\)/);
+  assert.match(html, /function createWritingReplaceRevision\(\)/);
+  assert.match(html, /function createWritingCommentRevision\(\)/);
   assert.match(html, /function showWritingImage\(src\)/);
   assert.match(html, /async function deleteWritingSubmission\(id\)/);
   assert.match(html, /async function saveWritingImprovement\(id\)/);
   assert.match(html, /deleteSubmission:\s*async \(id\)/);
   assert.match(html, /updateSubmission:\s*async \(id,payload\)/);
+  assert.match(html, /getWritingRevisions:\s*async \(id\)/);
+  assert.match(html, /addWritingRevision:\s*async \(id,payload\)/);
+  assert.match(html, /updateWritingRevision:\s*async \(id,payload\)/);
+  assert.match(html, /deleteWritingRevision:\s*async \(id\)/);
   assert.match(html, /confirm\('Delete this submission\?'\)/);
   assert.match(html, /await DB\.deleteSubmission\(id\);/);
   assert.match(html, /await DB\.updateSubmission\(id,\{scores:\{\.\.\.s\.scores,improvements:nextImprovement\}\}\);/);
@@ -171,6 +181,11 @@ test('writing history renders compact summaries and expandable submission detail
   assert.match(html, /class="writing-detail-improvement"/);
   assert.match(html, /id="writing-improvement-\$\{Number\(s\.id\)\}"/);
   assert.match(html, /Save suggestion/);
+  assert.match(html, /Revise/);
+  assert.match(html, /class="writing-revision-stage"/);
+  assert.match(html, /class="writing-revision-toolbar"/);
+  assert.match(html, /Replace/);
+  assert.match(html, /Comment/);
   assert.match(html, /class="writing-detail-image"/);
   assert.match(html, /View image/);
   assert.match(html, /Task \$\{escapeHtml\(s\.task\)\}/);
