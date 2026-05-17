@@ -2857,6 +2857,23 @@ function getWritingRevisionSelectionDetails({allowCollapsed=false}={}){
   if(!allowCollapsed && !selectedText) return null;
   return {selected_text:selectedText,start_offset:startOffset,end_offset:endOffset};
 }
+function rememberWritingRevisionSelection(){
+  const selection=getWritingRevisionSelectionDetails({allowCollapsed:true});
+  if(selection && (selection.selected_text || selection.start_offset===selection.end_offset)){
+    writingRevisionState.pendingSelection=selection;
+  }
+}
+function getStoredWritingRevisionSelection({allowCollapsed=false}={}){
+  const current=getWritingRevisionSelectionDetails({allowCollapsed});
+  if(current && (allowCollapsed || current.selected_text)) {
+    writingRevisionState.pendingSelection=current;
+    return current;
+  }
+  const stored=writingRevisionState.pendingSelection;
+  if(!stored) return null;
+  if(!allowCollapsed && !stored.selected_text) return null;
+  return stored;
+}
 async function openWritingRevisionMode(id){
   const submissions=await DB.getSubmissions();
   const submission=submissions.find(item=>Number(item.id)===Number(id));
@@ -2895,7 +2912,7 @@ function renderWritingRevisionMode(){
         ${question?`<div class="writing-detail-block">${escapeHtml(question)}</div>`:''}
         ${images.length?`<div>${images.map((src,index)=>`<img src="${escapeHtml(src)}" alt="Task image ${index+1}">`).join('')}</div>`:''}
       </div>
-      <div class="writing-revision-toolbar">
+      <div class="writing-revision-toolbar" onmousedown="event.preventDefault()">
         <button class="btn btn-outline" onclick="createWritingReplaceRevision()">Replace</button>
         <button class="btn btn-outline" onclick="createWritingDeleteRevision()">Delete</button>
         <button class="btn btn-outline" onclick="createWritingInsertRevision()">Insert</button>
@@ -2904,7 +2921,7 @@ function renderWritingRevisionMode(){
       </div>
       <div class="writing-revision-stage">
         <aside class="writing-revision-rail">${rails.left}</aside>
-        <div class="writing-revision-page" id="writing-revision-page" tabindex="0">${renderWritingRevisionSegments(s.essay||'', writingRevisionState.revisions)}</div>
+        <div class="writing-revision-page" id="writing-revision-page" tabindex="0" onmouseup="rememberWritingRevisionSelection()" onkeyup="rememberWritingRevisionSelection()">${renderWritingRevisionSegments(s.essay||'', writingRevisionState.revisions)}</div>
         <aside class="writing-revision-rail">${rails.right}</aside>
       </div>
     </div>`;
@@ -2923,7 +2940,7 @@ async function createWritingRevision(payload){
   }
 }
 function createWritingReplaceRevision(){
-  const range=getWritingRevisionSelectionDetails();
+  const range=getStoredWritingRevisionSelection();
   if(!range){ alert('Select text to replace.'); return; }
   const replacement=prompt('Replacement text');
   if(replacement===null) return;
@@ -2931,12 +2948,12 @@ function createWritingReplaceRevision(){
   createWritingRevision({...range,revision_type:'replace',replacement_text:replacement.trim()});
 }
 function createWritingDeleteRevision(){
-  const range=getWritingRevisionSelectionDetails();
+  const range=getStoredWritingRevisionSelection();
   if(!range){ alert('Select text to delete.'); return; }
   createWritingRevision({...range,revision_type:'delete'});
 }
 function createWritingInsertRevision(){
-  const range=getWritingRevisionSelectionDetails({allowCollapsed:true});
+  const range=getStoredWritingRevisionSelection({allowCollapsed:true});
   if(!range){ alert('Place the cursor or select nearby text for the insertion point.'); return; }
   const insertion=prompt('Inserted text');
   if(insertion===null) return;
@@ -2945,7 +2962,7 @@ function createWritingInsertRevision(){
   createWritingRevision({revision_type:'insert',selected_text:'',replacement_text:insertion.trim(),start_offset:offset,end_offset:offset});
 }
 function createWritingCommentRevision(){
-  const range=getWritingRevisionSelectionDetails();
+  const range=getStoredWritingRevisionSelection();
   if(!range){ alert('Select text to comment on.'); return; }
   const note=prompt('Comment');
   if(note===null) return;

@@ -157,6 +157,8 @@ test('writing history renders compact summaries and expandable submission detail
   assert.match(html, /function toggleWritingSubmission\(id\)/);
   assert.match(html, /function openWritingRevisionMode\(id\)/);
   assert.match(html, /function renderWritingRevisionMode\(\)/);
+  assert.match(html, /function rememberWritingRevisionSelection\(\)/);
+  assert.match(html, /function getStoredWritingRevisionSelection/);
   assert.match(html, /function createWritingReplaceRevision\(\)/);
   assert.match(html, /function createWritingCommentRevision\(\)/);
   assert.match(html, /function showWritingImage\(src\)/);
@@ -184,6 +186,9 @@ test('writing history renders compact summaries and expandable submission detail
   assert.match(html, /Revise/);
   assert.match(html, /class="writing-revision-stage"/);
   assert.match(html, /class="writing-revision-toolbar"/);
+  assert.match(html, /onmousedown="event\.preventDefault\(\)"/);
+  assert.match(html, /onmouseup="rememberWritingRevisionSelection\(\)"/);
+  assert.match(html, /onkeyup="rememberWritingRevisionSelection\(\)"/);
   assert.match(html, /Replace/);
   assert.match(html, /Comment/);
   assert.match(html, /class="writing-detail-image"/);
