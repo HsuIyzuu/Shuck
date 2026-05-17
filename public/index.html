@@ -674,10 +674,10 @@ select { border-radius: 20px; cursor: pointer; }
 .writing-revision-rail { display: grid; gap: 10px; }
 .writing-revision-page { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.15rem 1.2rem; min-height: 280px; font-size: 14px; line-height: 2; white-space: pre-wrap; outline: none; }
 .writing-revision-toolbar { position: sticky; top: 76px; z-index: 30; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); }
-.writing-revision-delete { background: #fde8e5; color: #9b2f20; text-decoration: line-through; padding: 1px 3px; border-radius: 4px; }
-.writing-revision-insert { background: #dbeafe; color: #1d4ed8; padding: 1px 3px; border-radius: 4px; }
+.writing-revision-delete { background: transparent; color: #9b2f20; text-decoration: line-through; padding: 1px 2px; border-radius: 0; }
+.writing-revision-insert { background: transparent; color: #1d4ed8; padding: 1px 2px; border-radius: 0; }
 .writing-revision-comment { background: #fff7ed; border-bottom: 1px solid #f59e0b; padding: 1px 2px; border-radius: 4px; }
-.writing-revision-caret { display: inline-block; width: 2px; height: 1.35em; margin: 0 2px; background: #1d4ed8; border-radius: 2px; vertical-align: -0.22em; box-shadow: 0 0 0 3px #dbeafe; animation: writingCaretBlink 1s steps(2, start) infinite; }
+.writing-revision-caret { display: inline-block; width: 2px; height: 1.35em; margin: 0 2px; background: #1d4ed8; border-radius: 2px; vertical-align: -0.22em; box-shadow: 0 0 0 1px #93c5fd; animation: writingCaretBlink 1s steps(2, start) infinite; }
 @keyframes writingCaretBlink { 50% { opacity: .28; } }
 .writing-revision-comment-marker { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; margin-left: 3px; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 10px; font-family: var(--sans); vertical-align: super; }
 .writing-revision-note-chip { background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; padding: 10px; font-size: 12px; line-height: 1.55; }

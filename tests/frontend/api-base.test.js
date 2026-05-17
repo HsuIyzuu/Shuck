@@ -192,7 +192,9 @@ test('writing history renders compact summaries and expandable submission detail
   assert.match(html, /class="writing-revision-stage"/);
   assert.match(html, /class="writing-revision-toolbar"/);
   assert.match(html, /\.writing-revision-toolbar\s*\{[\s\S]*position:\s*sticky;/);
-  assert.match(html, /\.writing-revision-insert\s*\{[\s\S]*#dbeafe[\s\S]*#1d4ed8/);
+  assert.match(html, /\.writing-revision-delete\s*\{[^}]*background:\s*transparent;[^}]*color:\s*#9b2f20;[^}]*text-decoration:\s*line-through;/);
+  assert.match(html, /\.writing-revision-insert\s*\{[^}]*background:\s*transparent;[^}]*color:\s*#1d4ed8;/);
+  assert.match(html, /\.writing-revision-comment\s*\{[\s\S]*background:\s*#fff7ed/);
   assert.match(html, /class="writing-revision-caret"/);
   assert.match(html, /onmousedown="event\.preventDefault\(\)"/);
   assert.match(html, /onmouseup="rememberWritingRevisionSelection\(\)"/);
