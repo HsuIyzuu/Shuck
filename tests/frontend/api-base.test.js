@@ -158,7 +158,9 @@ test('writing history renders compact summaries and expandable submission detail
   assert.match(html, /function openWritingRevisionMode\(id\)/);
   assert.match(html, /function renderWritingRevisionMode\(\)/);
   assert.match(html, /function rememberWritingRevisionSelection\(\)/);
+  assert.match(html, /function rememberWritingRevisionInsertionPoint\(event\)/);
   assert.match(html, /function getStoredWritingRevisionSelection/);
+  assert.match(html, /function undoWritingRevision\(\)/);
   assert.match(html, /function createWritingReplaceRevision\(\)/);
   assert.match(html, /function createWritingCommentRevision\(\)/);
   assert.match(html, /function showWritingImage\(src\)/);
@@ -186,10 +188,15 @@ test('writing history renders compact summaries and expandable submission detail
   assert.match(html, /Revise/);
   assert.match(html, /class="writing-revision-stage"/);
   assert.match(html, /class="writing-revision-toolbar"/);
+  assert.match(html, /\.writing-revision-toolbar\s*\{[\s\S]*position:\s*sticky;/);
+  assert.match(html, /\.writing-revision-insert\s*\{[\s\S]*#dbeafe[\s\S]*#1d4ed8/);
+  assert.match(html, /class="writing-revision-caret"/);
   assert.match(html, /onmousedown="event\.preventDefault\(\)"/);
   assert.match(html, /onmouseup="rememberWritingRevisionSelection\(\)"/);
   assert.match(html, /onkeyup="rememberWritingRevisionSelection\(\)"/);
+  assert.match(html, /onclick="rememberWritingRevisionInsertionPoint\(event\)"/);
   assert.match(html, /Replace/);
+  assert.match(html, /Undo/);
   assert.match(html, /Comment/);
   assert.match(html, /class="writing-detail-image"/);
   assert.match(html, /View image/);

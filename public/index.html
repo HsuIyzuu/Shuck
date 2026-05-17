@@ -673,10 +673,12 @@ select { border-radius: 20px; cursor: pointer; }
 .writing-revision-stage { display: grid; grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) minmax(120px, 190px); gap: 14px; align-items: start; margin-top: 1rem; }
 .writing-revision-rail { display: grid; gap: 10px; }
 .writing-revision-page { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.15rem 1.2rem; min-height: 280px; font-size: 14px; line-height: 2; white-space: pre-wrap; outline: none; }
-.writing-revision-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+.writing-revision-toolbar { position: sticky; top: 76px; z-index: 30; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); }
 .writing-revision-delete { background: #fde8e5; color: #9b2f20; text-decoration: line-through; padding: 1px 3px; border-radius: 4px; }
-.writing-revision-insert { background: #e6f4ed; color: #235c43; padding: 1px 3px; border-radius: 4px; }
+.writing-revision-insert { background: #dbeafe; color: #1d4ed8; padding: 1px 3px; border-radius: 4px; }
 .writing-revision-comment { background: #fff7ed; border-bottom: 1px solid #f59e0b; padding: 1px 2px; border-radius: 4px; }
+.writing-revision-caret { display: inline-block; width: 2px; height: 1.35em; margin: 0 2px; background: #1d4ed8; border-radius: 2px; vertical-align: -0.22em; box-shadow: 0 0 0 3px #dbeafe; animation: writingCaretBlink 1s steps(2, start) infinite; }
+@keyframes writingCaretBlink { 50% { opacity: .28; } }
 .writing-revision-comment-marker { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; margin-left: 3px; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 10px; font-family: var(--sans); vertical-align: super; }
 .writing-revision-note-chip { background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; padding: 10px; font-size: 12px; line-height: 1.55; }
 .writing-revision-note-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; margin-bottom: 5px; }
@@ -2697,6 +2699,7 @@ let writingRevisionState={
   revisions:[],
   activeRevisionId:null,
   pendingSelection:null,
+  undoStack:[],
 };
 let writingRevisionCache={};
 const WRITING_TYPES={
@@ -2806,18 +2809,40 @@ async function saveWritingImprovement(id){
   await DB.updateSubmission(id,{scores:{...s.scores,improvements:nextImprovement}});
   renderSubmissions();
 }
-function renderWritingRevisionSegments(essay,revisions){
+function getWritingInsertionOffset(){
+  const pending=writingRevisionState.pendingSelection;
+  if(!pending || pending.start_offset!==pending.end_offset) return null;
+  return pending.start_offset;
+}
+function renderWritingTextWithCaret(text,startOffset,caretOffset){
+  const value=String(text||'');
+  const offset=Number(caretOffset);
+  if(!Number.isInteger(offset) || offset<startOffset || offset>startOffset+value.length){
+    return escapeHtml(value);
+  }
+  const local=offset-startOffset;
+  return `${escapeHtml(value.slice(0,local))}<span class="writing-revision-caret" aria-label="Insert position"></span>${escapeHtml(value.slice(local))}`;
+}
+function renderWritingRevisionSegments(essay,revisions,{showCaret=false}={}){
   const segments=WritingRevisions.buildWritingRevisionSegments(essay||'', revisions||[]);
+  const caretOffset=showCaret?getWritingInsertionOffset():null;
+  let sourceOffset=0;
+  let caretRendered=false;
   return segments.map(segment=>{
-    const text=escapeHtml(segment.text||'');
+    const sourceLength=segment.type==='insert'?0:String(segment.text||'').length;
+    const startOffset=sourceOffset;
+    const canRenderCaret=segment.type!=='insert';
+    const text=canRenderCaret?renderWritingTextWithCaret(segment.text||'',startOffset,caretRendered?null:caretOffset):escapeHtml(segment.text||'');
+    if(canRenderCaret && caretOffset!==null && caretOffset>=startOffset && caretOffset<=startOffset+sourceLength) caretRendered=true;
+    sourceOffset+=sourceLength;
     if(segment.type==='delete') return `<span class="writing-revision-delete" data-writing-revision-id="${Number(segment.revision?.id)||0}">${text}</span>`;
-    if(segment.type==='insert') return `<span class="writing-revision-insert" data-writing-revision-id="${Number(segment.revision?.id)||0}">${text}</span>`;
+    if(segment.type==='insert') return `<span class="writing-revision-insert" data-writing-revision-id="${Number(segment.revision?.id)||0}">${escapeHtml(segment.text||'')}</span>`;
     if(segment.type==='comment'){
       const number=segment.revision?.annotation_number||'';
       return `<span class="writing-revision-comment" data-writing-revision-id="${Number(segment.revision?.id)||0}">${text}<sup class="writing-revision-comment-marker">${escapeHtml(number)}</sup></span>`;
     }
     return text;
-  }).join('');
+  }).join('') + (showCaret && caretOffset===String(essay||'').length && !caretRendered?'<span class="writing-revision-caret" aria-label="Insert position"></span>':'');
 }
 function renderWritingRevisionRails(revisions,editable=false){
   const rails=WritingRevisions.distributeWritingCommentsAcrossRails(revisions||[]);
@@ -2863,6 +2888,39 @@ function rememberWritingRevisionSelection(){
     writingRevisionState.pendingSelection=selection;
   }
 }
+function getWritingRevisionOffsetFromPoint(event){
+  const root=document.getElementById('writing-revision-page');
+  if(!root || !event) return null;
+  let range=null;
+  if(document.caretRangeFromPoint){
+    range=document.caretRangeFromPoint(event.clientX,event.clientY);
+  }else if(document.caretPositionFromPoint){
+    const position=document.caretPositionFromPoint(event.clientX,event.clientY);
+    if(position){
+      range=document.createRange();
+      range.setStart(position.offsetNode, position.offset);
+      range.collapse(true);
+    }
+  }
+  if(!range) return null;
+  const node=range.startContainer;
+  if(node!==root && !root.contains(node)) return null;
+  const probe=document.createRange();
+  probe.selectNodeContents(root);
+  probe.setEnd(range.startContainer, range.startOffset);
+  return getWritingRevisionRangeText(probe).length;
+}
+function rememberWritingRevisionInsertionPoint(event){
+  const selection=window.getSelection();
+  if(selection && !selection.isCollapsed){
+    rememberWritingRevisionSelection();
+    return;
+  }
+  const offset=getWritingRevisionOffsetFromPoint(event);
+  if(offset===null) return;
+  writingRevisionState.pendingSelection={selected_text:'',start_offset:offset,end_offset:offset};
+  renderWritingRevisionMode();
+}
 function getStoredWritingRevisionSelection({allowCollapsed=false}={}){
   const current=getWritingRevisionSelectionDetails({allowCollapsed});
   if(current && (allowCollapsed || current.selected_text)) {
@@ -2879,7 +2937,7 @@ async function openWritingRevisionMode(id){
   const submission=submissions.find(item=>Number(item.id)===Number(id));
   if(!submission) return;
   const revisions=await DB.getWritingRevisions(id);
-  writingRevisionState={submission,revisions,activeRevisionId:null,pendingSelection:null};
+  writingRevisionState={submission,revisions,activeRevisionId:null,pendingSelection:null,undoStack:[]};
   writingRevisionCache[id]=revisions;
   document.getElementById('sub-list').style.display='none';
   document.getElementById('sub-empty').style.display='none';
@@ -2887,7 +2945,7 @@ async function openWritingRevisionMode(id){
   renderWritingRevisionMode();
 }
 function closeWritingRevisionMode(){
-  writingRevisionState={submission:null,revisions:[],activeRevisionId:null,pendingSelection:null};
+  writingRevisionState={submission:null,revisions:[],activeRevisionId:null,pendingSelection:null,undoStack:[]};
   document.getElementById('writing-revision-mode').style.display='none';
   document.getElementById('sub-list').style.display='block';
   renderSubmissions();
@@ -2917,11 +2975,12 @@ function renderWritingRevisionMode(){
         <button class="btn btn-outline" onclick="createWritingDeleteRevision()">Delete</button>
         <button class="btn btn-outline" onclick="createWritingInsertRevision()">Insert</button>
         <button class="btn btn-outline" onclick="createWritingCommentRevision()">Comment</button>
+        <button class="btn btn-outline" onclick="undoWritingRevision()" ${writingRevisionState.undoStack.length?'':'disabled'}>Undo</button>
         <button class="btn btn-primary" onclick="closeWritingRevisionMode()">Save</button>
       </div>
       <div class="writing-revision-stage">
         <aside class="writing-revision-rail">${rails.left}</aside>
-        <div class="writing-revision-page" id="writing-revision-page" tabindex="0" onmouseup="rememberWritingRevisionSelection()" onkeyup="rememberWritingRevisionSelection()">${renderWritingRevisionSegments(s.essay||'', writingRevisionState.revisions)}</div>
+        <div class="writing-revision-page" id="writing-revision-page" tabindex="0" onclick="rememberWritingRevisionInsertionPoint(event)" onmouseup="rememberWritingRevisionSelection()" onkeyup="rememberWritingRevisionSelection()">${renderWritingRevisionSegments(s.essay||'', writingRevisionState.revisions,{showCaret:true})}</div>
         <aside class="writing-revision-rail">${rails.right}</aside>
       </div>
     </div>`;
@@ -2932,6 +2991,7 @@ async function createWritingRevision(payload){
   try{
     const created=await DB.addWritingRevision(s.id,payload);
     writingRevisionState.revisions=[...writingRevisionState.revisions,created];
+    writingRevisionState.undoStack=[...(writingRevisionState.undoStack||[]),created.id];
     writingRevisionCache[s.id]=writingRevisionState.revisions;
     window.getSelection()?.removeAllRanges();
     renderWritingRevisionMode();
@@ -2969,11 +3029,25 @@ function createWritingCommentRevision(){
   if(!note.trim()){ alert('Comment cannot be empty.'); return; }
   createWritingRevision({...range,revision_type:'comment',note:note.trim()});
 }
+async function undoWritingRevision(){
+  const lastId=writingRevisionState.undoStack?.[writingRevisionState.undoStack.length-1];
+  if(!lastId) return;
+  try{
+    await DB.deleteWritingRevision(lastId);
+    writingRevisionState.undoStack=writingRevisionState.undoStack.slice(0,-1);
+    writingRevisionState.revisions=writingRevisionState.revisions.filter(revision=>Number(revision.id)!==Number(lastId));
+    if(writingRevisionState.submission) writingRevisionCache[writingRevisionState.submission.id]=writingRevisionState.revisions;
+    renderWritingRevisionMode();
+  }catch(error){
+    alert(error.message || 'Could not undo revision.');
+  }
+}
 async function deleteWritingRevision(id){
   if(!confirm('Delete this revision?')) return;
   try{
     await DB.deleteWritingRevision(id);
     writingRevisionState.revisions=writingRevisionState.revisions.filter(revision=>Number(revision.id)!==Number(id));
+    writingRevisionState.undoStack=(writingRevisionState.undoStack||[]).filter(revisionId=>Number(revisionId)!==Number(id));
     if(writingRevisionState.submission) writingRevisionCache[writingRevisionState.submission.id]=writingRevisionState.revisions;
     renderWritingRevisionMode();
   }catch(error){
