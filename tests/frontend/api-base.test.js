@@ -165,6 +165,7 @@ test('writing history renders compact summaries and expandable submission detail
   assert.match(html, /function undoWritingRevision\(\)/);
   assert.match(html, /function createWritingReplaceRevision\(\)/);
   assert.match(html, /function createWritingCommentRevision\(\)/);
+  assert.match(html, /function updateWritingRevisionNote\(revision,note\)/);
   assert.match(html, /function showWritingImage\(src\)/);
   assert.match(html, /async function deleteWritingSubmission\(id\)/);
   assert.match(html, /async function saveWritingImprovement\(id\)/);
@@ -201,6 +202,8 @@ test('writing history renders compact summaries and expandable submission detail
   assert.match(html, /Undo/);
   assert.match(html, /const targetId=getWritingRevisionUndoTargetId\(\);/);
   assert.match(html, /revision\.start_offset<=end && revision\.end_offset>=start/);
+  assert.match(html, /await DB\.updateWritingRevision\(revision\.id,\{note\}\);/);
+  assert.match(html, /WritingRevisions\.distributeWritingRevisionNotesAcrossRails/);
   assert.match(html, /Comment/);
   assert.match(html, /class="writing-detail-image"/);
   assert.match(html, /View image/);

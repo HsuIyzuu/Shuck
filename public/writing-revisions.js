@@ -30,8 +30,28 @@
       }));
   }
 
+  function hasRevisionNote(revision) {
+    return String(revision?.note || '').trim().length > 0;
+  }
+
+  function assignWritingNoteNumbers(revisions) {
+    return sortWritingRevisions(revisions)
+      .filter((revision) => revision?.revision_type === 'comment' || hasRevisionNote(revision))
+      .map((revision, index) => ({
+        ...revision,
+        annotation_number: index + 1,
+      }));
+  }
+
   function distributeWritingCommentsAcrossRails(revisions) {
     return assignWritingCommentNumbers(revisions).reduce((rails, revision, index) => {
+      rails[index % 2 === 0 ? 'left' : 'right'].push(revision);
+      return rails;
+    }, { left: [], right: [] });
+  }
+
+  function distributeWritingRevisionNotesAcrossRails(revisions) {
+    return assignWritingNoteNumbers(revisions).reduce((rails, revision, index) => {
       rails[index % 2 === 0 ? 'left' : 'right'].push(revision);
       return rails;
     }, { left: [], right: [] });
@@ -69,7 +89,7 @@
 
   function buildWritingRevisionSegments(essay, revisions) {
     const content = String(essay || '');
-    const commentsById = new Map(assignWritingCommentNumbers(revisions).map((revision) => [revision.id, revision]));
+    const commentsById = new Map(assignWritingNoteNumbers(revisions).map((revision) => [revision.id, revision]));
     const sorted = sortWritingRevisions(revisions).map((revision) => (
       commentsById.has(revision.id) ? commentsById.get(revision.id) : revision
     ));
@@ -117,9 +137,12 @@
 
   const api = {
     assignWritingCommentNumbers,
+    assignWritingNoteNumbers,
     buildWritingRevisionSegments,
     distributeWritingCommentsAcrossRails,
+    distributeWritingRevisionNotesAcrossRails,
     hasTextChangingRevisionOverlap,
+    hasRevisionNote,
     isTextChangingRevision,
     sortWritingRevisions,
   };

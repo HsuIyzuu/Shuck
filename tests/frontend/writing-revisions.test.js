@@ -3,8 +3,10 @@ const assert = require('node:assert/strict');
 
 const {
   assignWritingCommentNumbers,
+  assignWritingNoteNumbers,
   buildWritingRevisionSegments,
   distributeWritingCommentsAcrossRails,
+  distributeWritingRevisionNotesAcrossRails,
   hasTextChangingRevisionOverlap,
   sortWritingRevisions,
 } = require('../../public/writing-revisions.js');
@@ -100,11 +102,49 @@ test('assignWritingCommentNumbers numbers comments by source order only', () => 
   );
 });
 
+test('assignWritingNoteNumbers includes comments and text-changing revisions with notes', () => {
+  const numbered = assignWritingNoteNumbers([
+    { id: 9, revision_type: 'replace', note: 'Better verb agreement.', start_offset: 10, end_offset: 14 },
+    { id: 4, revision_type: 'delete', note: '', start_offset: 20, end_offset: 24 },
+    { id: 2, revision_type: 'comment', note: 'Explain the trend.', start_offset: 3, end_offset: 7 },
+  ]);
+
+  assert.deepEqual(
+    numbered.map((revision) => [revision.id, revision.annotation_number]),
+    [
+      [2, 1],
+      [9, 2],
+    ]
+  );
+});
+
 test('distributeWritingCommentsAcrossRails alternates comments left and right', () => {
   const rails = distributeWritingCommentsAcrossRails([
     { id: 1, revision_type: 'comment', start_offset: 30, end_offset: 35 },
     { id: 2, revision_type: 'comment', start_offset: 5, end_offset: 9 },
     { id: 3, revision_type: 'comment', start_offset: 18, end_offset: 22 },
+  ]);
+
+  assert.deepEqual(
+    rails.left.map((revision) => [revision.id, revision.annotation_number]),
+    [
+      [2, 1],
+      [1, 3],
+    ]
+  );
+  assert.deepEqual(
+    rails.right.map((revision) => [revision.id, revision.annotation_number]),
+    [
+      [3, 2],
+    ]
+  );
+});
+
+test('distributeWritingRevisionNotesAcrossRails alternates all note-bearing revisions', () => {
+  const rails = distributeWritingRevisionNotesAcrossRails([
+    { id: 1, revision_type: 'replace', note: 'Agreement', start_offset: 30, end_offset: 35 },
+    { id: 2, revision_type: 'comment', note: 'Phrase', start_offset: 5, end_offset: 9 },
+    { id: 3, revision_type: 'insert', note: 'Add precision', start_offset: 18, end_offset: 18 },
   ]);
 
   assert.deepEqual(

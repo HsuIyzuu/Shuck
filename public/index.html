@@ -2833,10 +2833,13 @@ function renderWritingRevisionSegments(essay,revisions,{showCaret=false}={}){
     const startOffset=sourceOffset;
     const canRenderCaret=segment.type!=='insert';
     const text=canRenderCaret?renderWritingTextWithCaret(segment.text||'',startOffset,caretRendered?null:caretOffset):escapeHtml(segment.text||'');
+    const noteMarker=segment.revision?.note && segment.revision?.annotation_number
+      ? `<sup class="writing-revision-comment-marker">${escapeHtml(segment.revision.annotation_number)}</sup>`
+      : '';
     if(canRenderCaret && caretOffset!==null && caretOffset>=startOffset && caretOffset<=startOffset+sourceLength) caretRendered=true;
     sourceOffset+=sourceLength;
-    if(segment.type==='delete') return `<span class="writing-revision-delete" data-writing-revision-id="${Number(segment.revision?.id)||0}">${text}</span>`;
-    if(segment.type==='insert') return `<span class="writing-revision-insert" data-writing-revision-id="${Number(segment.revision?.id)||0}">${escapeHtml(segment.text||'')}</span>`;
+    if(segment.type==='delete') return `<span class="writing-revision-delete" data-writing-revision-id="${Number(segment.revision?.id)||0}">${text}${segment.revision?.revision_type==='delete'?noteMarker:''}</span>`;
+    if(segment.type==='insert') return `<span class="writing-revision-insert" data-writing-revision-id="${Number(segment.revision?.id)||0}">${escapeHtml(segment.text||'')}${noteMarker}</span>`;
     if(segment.type==='comment'){
       const number=segment.revision?.annotation_number||'';
       return `<span class="writing-revision-comment" data-writing-revision-id="${Number(segment.revision?.id)||0}">${text}<sup class="writing-revision-comment-marker">${escapeHtml(number)}</sup></span>`;
@@ -2845,7 +2848,7 @@ function renderWritingRevisionSegments(essay,revisions,{showCaret=false}={}){
   }).join('') + (showCaret && caretOffset===String(essay||'').length && !caretRendered?'<span class="writing-revision-caret" aria-label="Insert position"></span>':'');
 }
 function renderWritingRevisionRails(revisions,editable=false){
-  const rails=WritingRevisions.distributeWritingCommentsAcrossRails(revisions||[]);
+  const rails=WritingRevisions.distributeWritingRevisionNotesAcrossRails(revisions||[]);
   const renderRail=(items)=>items.length?items.map(revision=>`
     <div class="writing-revision-note-chip" data-writing-revision-id="${Number(revision.id)}">
       <div class="writing-revision-note-head">
@@ -2855,6 +2858,12 @@ function renderWritingRevisionRails(revisions,editable=false){
       <div>${escapeHtml(revision.note||'')}</div>
     </div>`).join(''):`<div class="writing-revision-empty">No notes</div>`;
   return {left:renderRail(rails.left),right:renderRail(rails.right)};
+}
+async function updateWritingRevisionNote(revision,note){
+  const updated=await DB.updateWritingRevision(revision.id,{note});
+  writingRevisionState.revisions=writingRevisionState.revisions.map(item=>Number(item.id)===Number(updated.id)?updated:item);
+  if(writingRevisionState.submission) writingRevisionCache[writingRevisionState.submission.id]=writingRevisionState.revisions;
+  renderWritingRevisionMode();
 }
 function getWritingRevisionRangeText(range){
   if(!range) return '';
@@ -3049,6 +3058,13 @@ function createWritingCommentRevision(){
   const note=prompt('Comment');
   if(note===null) return;
   if(!note.trim()){ alert('Comment cannot be empty.'); return; }
+  const revision=findWritingRevisionAtRange(range);
+  if(revision && revision.revision_type!=='comment'){
+    updateWritingRevisionNote(revision,note.trim()).catch(error=>{
+      alert(error.message || 'Could not save note.');
+    });
+    return;
+  }
   createWritingRevision({...range,revision_type:'comment',note:note.trim()});
 }
 async function undoWritingRevision(){
