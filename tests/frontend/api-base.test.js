@@ -160,6 +160,8 @@ test('writing history renders compact summaries and expandable submission detail
   assert.match(html, /function rememberWritingRevisionSelection\(\)/);
   assert.match(html, /function rememberWritingRevisionInsertionPoint\(event\)/);
   assert.match(html, /function getStoredWritingRevisionSelection/);
+  assert.match(html, /function findWritingRevisionAtRange\(range\)/);
+  assert.match(html, /function getWritingRevisionUndoTargetId\(\)/);
   assert.match(html, /function undoWritingRevision\(\)/);
   assert.match(html, /function createWritingReplaceRevision\(\)/);
   assert.match(html, /function createWritingCommentRevision\(\)/);
@@ -197,6 +199,8 @@ test('writing history renders compact summaries and expandable submission detail
   assert.match(html, /onclick="rememberWritingRevisionInsertionPoint\(event\)"/);
   assert.match(html, /Replace/);
   assert.match(html, /Undo/);
+  assert.match(html, /const targetId=getWritingRevisionUndoTargetId\(\);/);
+  assert.match(html, /revision\.start_offset<=end && revision\.end_offset>=start/);
   assert.match(html, /Comment/);
   assert.match(html, /class="writing-detail-image"/);
   assert.match(html, /View image/);

@@ -2932,6 +2932,28 @@ function getStoredWritingRevisionSelection({allowCollapsed=false}={}){
   if(!allowCollapsed && !stored.selected_text) return null;
   return stored;
 }
+function findWritingRevisionAtRange(range){
+  if(!range) return null;
+  const start=Number(range.start_offset);
+  const end=Number(range.end_offset);
+  if(!Number.isInteger(start) || !Number.isInteger(end)) return null;
+  const revisions=[...(writingRevisionState.revisions||[])].reverse();
+  return revisions.find(revision=>{
+    if(revision.revision_type==='insert'){
+      return revision.start_offset>=start && revision.start_offset<=end;
+    }
+    if(start===end){
+      return revision.start_offset<=start && revision.end_offset>=start;
+    }
+    return revision.start_offset<=end && revision.end_offset>=start;
+  }) || null;
+}
+function getWritingRevisionUndoTargetId(){
+  const current=getStoredWritingRevisionSelection({allowCollapsed:true});
+  const revision=findWritingRevisionAtRange(current);
+  if(revision) return revision.id;
+  return writingRevisionState.undoStack?.[writingRevisionState.undoStack.length-1] || null;
+}
 async function openWritingRevisionMode(id){
   const submissions=await DB.getSubmissions();
   const submission=submissions.find(item=>Number(item.id)===Number(id));
@@ -3030,12 +3052,12 @@ function createWritingCommentRevision(){
   createWritingRevision({...range,revision_type:'comment',note:note.trim()});
 }
 async function undoWritingRevision(){
-  const lastId=writingRevisionState.undoStack?.[writingRevisionState.undoStack.length-1];
-  if(!lastId) return;
+  const targetId=getWritingRevisionUndoTargetId();
+  if(!targetId) return;
   try{
-    await DB.deleteWritingRevision(lastId);
-    writingRevisionState.undoStack=writingRevisionState.undoStack.slice(0,-1);
-    writingRevisionState.revisions=writingRevisionState.revisions.filter(revision=>Number(revision.id)!==Number(lastId));
+    await DB.deleteWritingRevision(targetId);
+    writingRevisionState.undoStack=(writingRevisionState.undoStack||[]).filter(revisionId=>Number(revisionId)!==Number(targetId));
+    writingRevisionState.revisions=writingRevisionState.revisions.filter(revision=>Number(revision.id)!==Number(targetId));
     if(writingRevisionState.submission) writingRevisionCache[writingRevisionState.submission.id]=writingRevisionState.revisions;
     renderWritingRevisionMode();
   }catch(error){
