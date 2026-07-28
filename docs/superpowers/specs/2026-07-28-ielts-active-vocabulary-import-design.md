@@ -222,25 +222,38 @@ The target base corpus is therefore 3,856 cards in both a clean local database
 and a clean D1 database. Before production import, export the existing D1 word
 inventory through the currently deployed application API. Because the legacy
 API does not expose `source_key`, this preflight compares normalized word text
-and a stable content fingerprint built from part of speech, meaning,
-definition, and example. If D1 contains production-only cards, stop and report
-them for explicit retention/mapping approval; do not delete or silently produce
-divergent base content.
+and IDs. Any repeated normalized word in production is treated as ambiguous and
+stops the import for an explicit mapping decision. The local six-sense `strike`
+rule is encoded in the target retention artifact; it does not authorize an
+automatic mapping of multiple independently created production `strike` rows.
+If D1 contains production-only cards, stop and report them for explicit
+retention/mapping approval; do not delete or silently produce divergent base
+content.
 
 Preflight generates a deterministic reconciliation SQL phase for the current
 production snapshot:
 
 1. An unambiguous existing row with a null `source_key` is adopted by assigning
    the matching target key.
-2. Existing `strike` senses are matched by stable content fingerprint. Missing
-   target senses remain available for the later insert phase.
-3. Any other ambiguous same-word match aborts generation before deployment.
-4. Reconciliation updates include the expected current ID, normalized word,
-   and fingerprint in their WHERE conditions so a changed production snapshot
-   fails safely instead of adopting the wrong row.
+2. Missing target senses remain available for the later insert phase.
+3. Any ambiguous same-word match aborts generation before deployment.
+4. The committed reconciliation manifest contains only current numeric ID,
+   normalized word, and assigned target `source_key`. It explicitly excludes
+   tags/mastery, pronunciations, timestamps, meanings, definitions, examples,
+   and other live content.
+5. Before any live corpus mutation, SQL assertions verify the exact existing
+   row count and the full set of ID/normalized-word pairs. They also verify the
+   expected number of adopted rows. A mismatch deliberately violates a guard
+   constraint and aborts the data-application transaction.
 
 A production-like D1 fixture with a matching null-key row must complete without
-row growth.
+row growth. Additional fixtures change a word identity or add a production row
+after preflight and verify that the final apply phase aborts with zero mutations
+to live vocabulary rows.
+
+The raw legacy API export is ephemeral and is never committed. After generating
+the sanitized manifest, retain only its SHA-256 and aggregate counts in the
+task log, then remove the raw working copy.
 
 ## Local and Sites synchronization model
 
@@ -275,13 +288,25 @@ changes in a single SQLite transaction; startup-time `ensureColumns` remains a
 compatibility fallback rather than the primary migration path. Validation
 failures must roll back all local changes.
 
-D1 schema changes use an immutable Drizzle migration. The normalized corpus is
-compiled into deterministic SQL upserts split into migration files of no more
-than 250 records each so every statement stays well below SQLite/D1 binding and
-payload limits. Before those upserts run, the generated reconciliation phase
-adopts pre-existing null-key rows as defined above. The upserts then key on
-`source_key` and update only importer-owned content columns; they never update
-tags/mastery, pronunciation relationships, or creation timestamps.
+D1 schema changes use immutable Drizzle migrations:
+
+1. A schema migration adds the new live columns/index and creates an isolated
+   staging table.
+2. Deterministic staging migrations load no more than 250 target records per
+   batch. These migrations do not mutate live `words` rows.
+3. One final data-application migration runs in a single transaction. It
+   executes the inventory assertions, adopts pre-existing null-key rows from the
+   sanitized manifest, normalizes legacy tags, and merges the full staged
+   corpus into `words` by `source_key`.
+4. Post-merge assertions verify row and level counts before commit. The staging
+   table is dropped only after successful assertions.
+
+If schema or staging succeeds but final assertions fail, the deployment may
+leave inert schema/staging structures, but live vocabulary content and progress
+remain unchanged. Re-running the same deployment inputs is safe.
+
+The final merge updates only importer-owned content columns; it never overwrites
+mastery, pronunciation relationships, or creation timestamps.
 
 A separate one-time tag-normalization migration removes only
 `pronunciation`, `meaning`, and `memory` from JSON tag arrays in both adopted
@@ -294,12 +319,13 @@ include:
 ```
 
 Sites applies those immutable migrations while saving/deploying the version.
-The migration files themselves are one-shot, while their generated upsert SQL
+The migration files themselves are one-shot, while staging and final merge SQL
 must be idempotent when executed twice in the local D1 verification database.
 Before the implementation commit is finalized, the preflight compares the
 legacy production API inventory with the target artifact and generates the
-reconciliation migration. The exact preflight snapshot and generated migration
-are committed and pushed with the deployable source. After deployment, a
+reconciliation migration. The raw preflight snapshot is never committed; only
+the sanitized reconciliation manifest/migration is committed and pushed with
+the deployable source. After deployment, a
 vocabulary statistics endpoint reports
 total and per-level counts; representative record requests verify content and
 mastery preservation. Save the preflight and post-deploy summaries in the task
