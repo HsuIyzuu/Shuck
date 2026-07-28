@@ -308,19 +308,24 @@ remain unchanged. Re-running the same deployment inputs is safe.
 The final merge updates only importer-owned content columns; it never overwrites
 mastery, pronunciation relationships, or creation timestamps.
 
-A separate one-time tag-normalization migration removes only
-`pronunciation`, `meaning`, and `memory` from JSON tag arrays in both adopted
-and otherwise preserved rows. It retains `mastered` and every unrelated/custom
-tag. Corpus upserts remain forbidden from otherwise updating tags. D1 tests
-include:
+Within the final data-application migration, a logically separate
+tag-normalization step removes only `pronunciation`, `meaning`, and `memory`
+from JSON tag arrays in both adopted and otherwise preserved rows. It is
+transactionally inseparable from inventory assertions, adoption, merge, and
+post-merge assertions. It retains `mastered` and every unrelated/custom tag.
+Corpus upserts remain forbidden from otherwise updating tags. D1 tests include:
 
 ```text
 ["mastered", "memory", "custom"] -> ["mastered", "custom"]
 ```
 
 Sites applies those immutable migrations while saving/deploying the version.
-The migration files themselves are one-shot, while staging and final merge SQL
-must be idempotent when executed twice in the local D1 verification database.
+The migration files themselves are one-shot. Repeatability tests execute the
+complete generated staging-and-apply sequence twice: staging setup uses
+`CREATE TABLE IF NOT EXISTS`, deterministic refill, and `DROP TABLE IF EXISTS`
+cleanup, while the live merge remains idempotent by `source_key`. The test does
+not attempt to rerun an isolated post-drop final migration without recreating
+its staging input.
 Before the implementation commit is finalized, the preflight compares the
 legacy production API inventory with the target artifact and generates the
 reconciliation migration. The raw preflight snapshot is never committed; only
