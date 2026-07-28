@@ -1,0 +1,253 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+test('frontend API base uses a relative /api path', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const match = html.match(/const API = '([^']+)';/);
+
+  assert.ok(match, 'expected API constant to exist in public/index.html');
+  assert.equal(match[1], '/api');
+});
+
+test('draft review renders duplicate candidates in a dedicated sticky aside', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /class="draft-review-layout"/);
+  assert.match(html, /class="draft-review-aside"/);
+  assert.match(html, /class="draft-review-main"/);
+});
+
+test('duplicate comparison uses a single-column item layout without pronunciation side rail', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /\.duplicate-item\s*\{\s*display:grid;[\s\S]*grid-template-columns:\s*1fr;/);
+  assert.doesNotMatch(html, /class="duplicate-side"/);
+  assert.doesNotMatch(html, /class="duplicate-audio/);
+});
+
+test('draft editor uses a 3:7 split and manual add reuses the same field layout', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /\.draft-editor-grid\s*\{\s*display:grid;\s*grid-template-columns:\s*minmax\(180px,\s*\.6fr\)\s*minmax\(0,\s*1\.4fr\);/);
+  assert.match(html, /<div class="draft-editor-grid manual-add-grid">/);
+  assert.match(html, /<div class="draft-editor-compact">/);
+  assert.match(html, /<div class="draft-editor-long">/);
+});
+
+test('duplicate sticky panel keeps spacing below controls and scrolls internally', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /\.duplicate-summary-inline\s*\{[\s\S]*margin-bottom:\s*6px;/);
+  assert.match(html, /\.duplicate-list\s*\{[\s\S]*max-height:\s*calc\(100vh - 220px\);/);
+  assert.match(html, /\.duplicate-list\s*\{[\s\S]*overflow-y:\s*auto;/);
+});
+
+test('smart paste input is compact and lexicon removes helper copy', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /<textarea id="smart-paste-input" style="min-height:\d+px"/);
+  assert.doesNotMatch(html, /<textarea id="smart-paste-input" style="min-height:180px"/);
+  assert.doesNotMatch(html, /Use search when you know what you want/);
+  assert.doesNotMatch(html, /Search runs locally on the confirmed Lexicon entries currently loaded from the server/);
+  assert.doesNotMatch(html, /Filters stay lightweight on purpose so the shelf remains quick to scan before you commit to a search/);
+});
+
+test('lexicon cards render in a three-column grid with pronunciation beside the word', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /\.word-grid\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/);
+  assert.match(html, /\.wfront\s*\{\s*display:\s*flex;\s*flex-direction:\s*column;/);
+  assert.match(html, /\.word-copy\s*\{\s*flex:\s*1 1 auto;\s*min-width:\s*0;/);
+  assert.match(html, /class="word-heading-line"/);
+  assert.match(html, /class="word-pronunciation-inline"/);
+  assert.match(html, /\.word-footer-row\s*\{[\s\S]*margin-top:\s*auto;[\s\S]*padding-top:\s*14px;[\s\S]*padding-bottom:\s*2px;/);
+  assert.doesNotMatch(html, /\.word-footer-row\s*\{[\s\S]*border-top:/);
+});
+
+test('lexicon word cards render full collocations and synonyms lists', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.doesNotMatch(html, /collocations\|\|\[\]\)\.slice\(0,2\)/);
+  assert.match(html, /class="word-detail-stack"/);
+  assert.match(html, /Collocations/);
+  assert.match(html, /Synonyms/);
+});
+
+test('listening comparison exposes manual and detailed correction view controls', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /id="diff-view-controls"/);
+  assert.match(html, /data-listen-view="manual"/);
+  assert.match(html, /data-listen-view="detailed"/);
+  assert.match(html, /Manual correction/);
+  assert.match(html, /Detailed diff/);
+});
+
+test('writing submission uses manual metadata instead of AI scoring', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /id="source-note"/);
+  assert.match(html, /id="question-type"/);
+  assert.match(html, />Source<\/label>/);
+  assert.match(html, />Type<\/label>/);
+  assert.match(html, /id="question-prompt"/);
+  assert.match(html, /class="btn btn-outline" for="task-image-input">Add images<\/label>/);
+  assert.match(html, /id="writing-file-status">No images selected<\/span>/);
+  assert.match(html, /class="writing-file-input" type="file" id="task-image-input" accept="image\/\*" multiple onchange="handleWritingImages\(this\.files\)"/);
+  assert.match(html, /<button class="btn btn-dark"\s+id="t1btn" onclick="setTask\(1\)">Task 1<\/button>/);
+  assert.match(html, /<button class="btn btn-primary" id="t2btn" onclick="setTask\(2\)">Task 2<\/button>/);
+  assert.match(html, /class="writing-type-field"/);
+  assert.match(html, /\.writing-meta-grid\.is-task-2\s*\{\s*grid-template-columns:\s*220px\s+293px;/);
+  assert.match(html, /\.writing-type-field::after/);
+  assert.match(html, /\.writing-image-preview\s*\{[\s\S]*grid-template-columns:\s*1fr;/);
+  assert.match(html, /\.writing-image-preview img\s*\{[\s\S]*height:\s*auto;[\s\S]*border:\s*none;[\s\S]*border-radius:\s*0;/);
+  assert.match(html, /class="writing-prompt-shell" id="writing-prompt-shell"/);
+  assert.match(html, /id="improvement-note"/);
+  assert.match(html, /id="model-essay-input"/);
+  assert.match(html, />Model essay<\/label>/);
+  assert.match(html, /id="estimated-score"/);
+  assert.match(html, /class="writing-score-submit"/);
+  assert.match(html, /<button class="btn btn-primary" onclick="submitEssay\(\)" id="submit-btn">Submit<\/button>/);
+  assert.match(html, /1:\['bar chart','line chart','pie chart','table','diagram','map','Mixed Charts'\]/);
+  assert.match(html, /2:\['double question','Agree\/disagree','discuss both views \+ give opinions','Problems\/solutions','advantages\/disadvantages \+ give opinions'\]/);
+  assert.doesNotMatch(html, /Question type/);
+  assert.doesNotMatch(html, /Source note/);
+  assert.doesNotMatch(html, /Task 1 images/);
+  assert.doesNotMatch(html, /Your response/);
+  assert.doesNotMatch(html, /Target:/);
+  assert.doesNotMatch(html, /Get AI score/);
+  assert.doesNotMatch(html, /Scoring your essay/);
+  assert.doesNotMatch(html, /DB\.ai\(/);
+  assert.doesNotMatch(html, /`\$\{API\}\/ai`/);
+});
+
+test('server no longer exposes the generic AI proxy used by writing scoring', () => {
+  const server = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+
+  assert.doesNotMatch(server, /app\.post\('\/api\/ai'/);
+});
+
+test('server supports updating writing submission scores metadata', () => {
+  const server = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+
+  assert.match(server, /app\.put\('\/api\/submissions\/:id'/);
+  assert.match(server, /UPDATE submissions SET scores = \? WHERE id = \?/);
+});
+
+test('writing task switch keeps separate text drafts but does not retain images', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /const writingDrafts=\{/);
+  assert.match(html, /function saveWritingDraft\(\)/);
+  assert.match(html, /function restoreWritingDraft\(\)/);
+  assert.match(html, /saveWritingDraft\(\);\s*currentTask=n;/);
+  assert.match(html, /sourceInput\.value=draft\.sourceNote\|\|'';/);
+  assert.match(html, /promptInput\.value=draft\.questionPrompt\|\|'';/);
+  assert.match(html, /document\.getElementById\('question-type'\)\.value=draft\.questionType\|\|WRITING_TYPES\[currentTask\]\?\.\[0\]\|\|'';/);
+  assert.match(html, /writingImages=\[\];/);
+});
+
+test('writing history renders compact summaries and expandable submission details', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /<script src="writing-revisions\.js"><\/script>/);
+  assert.match(html, /let activeWritingSubmissionId=null;/);
+  assert.match(html, /let writingRevisionState=\{/);
+  assert.match(html, /let activeWritingImageSrc='';/);
+  assert.match(html, /let activeWritingEssayPage='writing';/);
+  assert.match(html, /let editingWritingModelEssayId=null;/);
+  assert.match(html, /let editingWritingImprovementId=null;/);
+  assert.match(html, /let writingRevisionRailPlacementFrame=null;/);
+  assert.match(html, /function toggleWritingSubmission\(id\)/);
+  assert.match(html, /function switchWritingEssayPage\(page\)/);
+  assert.match(html, /function editWritingModelEssay\(id\)/);
+  assert.match(html, /function editWritingImprovement\(id\)/);
+  assert.match(html, /async function saveWritingModelEssay\(id\)/);
+  assert.match(html, /function openWritingRevisionMode\(id\)/);
+  assert.match(html, /function renderWritingRevisionMode\(\)/);
+  assert.match(html, /function applyWritingRevisionRailPlacements\(\)/);
+  assert.match(html, /function requestWritingRevisionRailPlacement\(\)/);
+  assert.match(html, /function rememberWritingRevisionSelection\(\)/);
+  assert.match(html, /function rememberWritingRevisionInsertionPoint\(event\)/);
+  assert.match(html, /function getStoredWritingRevisionSelection/);
+  assert.match(html, /function findWritingRevisionAtRange\(range\)/);
+  assert.match(html, /function getWritingRevisionUndoTargetId\(\)/);
+  assert.match(html, /function undoWritingRevision\(\)/);
+  assert.match(html, /function createWritingReplaceRevision\(\)/);
+  assert.match(html, /function createWritingCommentRevision\(\)/);
+  assert.match(html, /function updateWritingRevisionNote\(revision,note\)/);
+  assert.match(html, /function showWritingImage\(src\)/);
+  assert.match(html, /async function deleteWritingSubmission\(id\)/);
+  assert.match(html, /async function saveWritingImprovement\(id\)/);
+  assert.match(html, /deleteSubmission:\s*async \(id\)/);
+  assert.match(html, /updateSubmission:\s*async \(id,payload\)/);
+  assert.match(html, /getWritingRevisions:\s*async \(id\)/);
+  assert.match(html, /addWritingRevision:\s*async \(id,payload\)/);
+  assert.match(html, /updateWritingRevision:\s*async \(id,payload\)/);
+  assert.match(html, /deleteWritingRevision:\s*async \(id\)/);
+  assert.match(html, /confirm\('Delete this submission\?'\)/);
+  assert.match(html, /await DB\.deleteSubmission\(id\);/);
+  assert.match(html, /await DB\.updateSubmission\(id,\{scores:\{\.\.\.s\.scores,improvements:nextImprovement\}\}\);/);
+  assert.match(html, /class="writing-submission-summary"/);
+  assert.match(html, /\.writing-submission-summary\s*\{[\s\S]*grid-template-columns:\s*74px minmax\(120px,1fr\) minmax\(120px,1fr\) 70px 86px 34px;/);
+  assert.match(html, /\.writing-summary-score\s*\{[\s\S]*text-align:\s*center;/);
+  assert.match(html, /class="btn-ghost writing-delete-btn"/);
+  assert.match(html, /class="writing-submission-detail"/);
+  assert.match(html, /class="writing-detail-question"/);
+  assert.match(html, /class="writing-detail-essay"/);
+  assert.match(html, /class="writing-essay-tabs"/);
+  assert.match(html, /My writing/);
+  assert.match(html, /Model essay/);
+  assert.match(html, /id="writing-model-essay-\$\{Number\(s\.id\)\}"/);
+  assert.match(html, /editingWritingModelEssayId===Number\(s\.id\)/);
+  assert.match(html, /Save model essay/);
+  assert.match(html, /Add model essay/);
+  assert.match(html, /const modelEssay=s\.scores\?\.model_essay \|\| '';/);
+  assert.match(html, /model_essay:modelEssay/);
+  assert.match(html, /await DB\.updateSubmission\(id,\{scores:\{\.\.\.s\.scores,model_essay:nextModelEssay\}\}\);/);
+  assert.match(html, /activeWritingEssayPage==='model'/);
+  assert.match(html, /class="writing-detail-improvement"/);
+  assert.match(html, /id="writing-improvement-\$\{Number\(s\.id\)\}"/);
+  assert.match(html, /editingWritingImprovementId===Number\(s\.id\)/);
+  assert.match(html, /Save suggestion/);
+  assert.match(html, /Edit suggestion/);
+  assert.match(html, /Revise/);
+  assert.match(html, /class="writing-revision-stage"/);
+  assert.match(html, /data-writing-rail="left"/);
+  assert.match(html, /data-writing-rail="right"/);
+  assert.match(html, /\.writing-revision-rail\.is-positioned/);
+  assert.match(html, /data-writing-note-id=/);
+  assert.match(html, /class="writing-revision-toolbar"/);
+  assert.match(html, /\.writing-revision-toolbar\s*\{[\s\S]*position:\s*sticky;/);
+  assert.match(html, /\.writing-revision-delete\s*\{[^}]*background:\s*transparent;[^}]*color:\s*#9b2f20;[^}]*text-decoration:\s*line-through;/);
+  assert.match(html, /\.writing-revision-insert\s*\{[^}]*background:\s*transparent;[^}]*color:\s*#1d4ed8;/);
+  assert.match(html, /\.writing-revision-comment\s*\{[\s\S]*background:\s*#fff7ed/);
+  assert.match(html, /const noteClass=\(segment\.commentRevision \|\| segment\.revision\?\.note\)\?' writing-revision-comment':'';/);
+  assert.match(html, /class="writing-revision-delete\$\{noteClass\}"/);
+  assert.match(html, /class="writing-revision-insert\$\{noteClass\}"/);
+  assert.match(html, /class="writing-revision-caret"/);
+  assert.match(html, /onmousedown="event\.preventDefault\(\)"/);
+  assert.match(html, /onmouseup="rememberWritingRevisionSelection\(\)"/);
+  assert.match(html, /onkeyup="rememberWritingRevisionSelection\(\)"/);
+  assert.match(html, /onclick="rememberWritingRevisionInsertionPoint\(event\)"/);
+  assert.match(html, /Replace/);
+  assert.match(html, /Undo/);
+  assert.match(html, /const targetId=getWritingRevisionUndoTargetId\(\);/);
+  assert.match(html, /revision\.start_offset<=end && revision\.end_offset>=start/);
+  assert.match(html, /createWritingRevision\(\{\.\.\.range,revision_type:'comment',note:note\.trim\(\)\}\);/);
+  assert.match(html, /if\(revision && revision\.revision_type!=='comment' && revision\.note\)/);
+  assert.match(html, /await DB\.updateWritingRevision\(id,\{note:''\}\);/);
+  assert.match(html, /WritingRevisions\.distributeWritingRevisionNotesAcrossRails/);
+  assert.match(html, /Comment/);
+  assert.match(html, /class="writing-detail-image"/);
+  assert.match(html, /View image/);
+  assert.match(html, /Task \$\{escapeHtml\(s\.task\)\}/);
+  assert.match(html, /escapeHtml\(questionType\|\|''\)/);
+  assert.match(html, /const source=s\.scores\?\.source_note \|\| '';/);
+  assert.match(html, /escapeHtml\(source\|\|''\)/);
+  assert.match(html, /escapeHtml\(score\|\|''\)/);
+  assert.match(html, /escapeHtml\(\(s\.date\|\|''\)\.slice\(0,10\)\)/);
+  assert.doesNotMatch(html, /writing-image-side/);
+});

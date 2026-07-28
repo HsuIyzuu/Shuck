@@ -1,0 +1,3333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shuck</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,700;1,9..144,300&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink:    #1a1814;
+  --paper:  #f5f1e8;
+  --cream:  #ede9dc;
+  --card:   #ffffff;
+  --muted:  #8a8070;
+  --border: #d4cfc2;
+  --accent: #c84b2f;
+  --accent-hover: #a83d26;
+  --accent-soft: #fdf3f1;
+  --accent-shadow: rgba(200,75,47,.08);
+  --accent2:#2e6b4f;
+  --accent2-hover: #235c43;
+  --ink-soft: #333333;
+  --surface-raised: rgba(255,255,255,.84);
+  --surface-raised-idle: rgba(255,255,255,.8);
+  --surface-cream-strong: rgba(237,233,220,.92);
+  --surface-cream-soft: rgba(237,233,220,.88);
+  --surface-paper-soft: rgba(245,241,232,.96);
+  --border-soft: rgba(212,207,194,.85);
+  --surface-card-soft: rgba(255,255,255,.78);
+  --status-progress-border: rgba(200,75,47,.38);
+  --status-progress-bg: rgba(253,243,241,.94);
+  --status-success-border: rgba(46,107,79,.35);
+  --status-success-bg: rgba(238,246,241,.96);
+  --status-error-border: rgba(200,75,47,.45);
+  --status-error-bg: rgba(252,240,238,.98);
+  --tag-pronunciation: #e74c3c;
+  --tag-pronunciation-soft: rgba(231,76,60,.12);
+  --tag-meaning: #e67e22;
+  --tag-meaning-soft: rgba(230,126,34,.12);
+  --tag-memory: #2980b9;
+  --tag-memory-soft: rgba(41,128,185,.12);
+  --tag-mastered: #27ae60;
+  --tag-mastered-soft: rgba(39,174,96,.12);
+  --space-xs: .25rem;
+  --space-sm: .5rem;
+  --space-md: .75rem;
+  --space-lg: 1rem;
+  --space-xl: 1.5rem;
+  --space-2xl: 2rem;
+  --serif:  'Fraunces', Georgia, serif;
+  --sans:   'DM Sans', sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--sans); min-height: 100vh; }
+
+nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 1.1rem 2.5rem; border-bottom: 1px solid var(--border);
+  background: var(--paper); position: sticky; top: 0; z-index: 100;
+}
+.logo { font-family: var(--serif); font-size: 1.6rem; font-weight: 700; color: var(--ink); letter-spacing: -0.02em; }
+.logo span { color: var(--accent); }
+.nav-tabs { display: flex; gap: 4px; }
+.tab { padding: 7px 18px; border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; background: none; color: var(--muted); font-family: var(--sans); transition: all .2s; }
+.tab:hover { color: var(--ink); background: var(--cream); }
+.tab.active { background: var(--ink); color: var(--paper); }
+
+.section { display: none; padding: 2.5rem; max-width: 880px; margin: 0 auto; }
+.section.active { display: block; }
+.section-title { font-family: var(--serif); font-size: 2rem; font-weight: 300; margin-bottom: .3rem; line-height: 1.2; }
+.section-title em { font-style: italic; color: var(--accent); }
+.section-sub { font-size: 14px; color: var(--muted); margin-bottom: 2rem; }
+
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; margin-bottom: 1rem; }
+.card-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 500; margin-bottom: 10px; }
+
+.btn { padding: 8px 22px; border-radius: 24px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; font-family: var(--sans); transition: all .2s; }
+.btn-primary { background: var(--accent); color: white; }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-dark    { background: var(--ink); color: var(--paper); }
+.btn-dark:hover { background: var(--ink-soft); }
+.btn-green   { background: var(--accent2); color: white; }
+.btn-green:hover { background: var(--accent2-hover); }
+.btn-outline { background: none; border: 1px solid var(--border); color: var(--ink); }
+.btn-outline:hover { border-color: var(--ink); }
+.btn-ghost   { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 5px 9px; border-radius: 8px; font-family: var(--sans); }
+.btn-ghost:hover { background: var(--cream); color: var(--ink); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+
+input[type=text], textarea, select {
+  font-family: var(--sans); font-size: 13px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 9px 14px; outline: none; transition: border .2s; width: 100%;
+}
+input[type=text]:focus, textarea:focus, select:focus { border-color: var(--accent); }
+textarea { resize: vertical; min-height: 130px; line-height: 1.8; border-radius: 14px; }
+select { border-radius: 20px; cursor: pointer; }
+
+.subtabs { display: flex; gap: 4px; background: var(--cream); border-radius: 24px; padding: 4px; width: fit-content; margin-bottom: 1.5rem; }
+.subtab { padding: 6px 18px; border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; background: none; color: var(--muted); font-family: var(--sans); transition: all .2s; }
+.subtab.active { background: var(--ink); color: var(--paper); }
+.subtab[role="tab"] { appearance: none; -webkit-appearance: none; }
+
+.pill-row { display: flex; gap: var(--space-sm); flex-wrap: wrap; align-items: center; }
+.pill { padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--sans); transition: all .2s; display: flex; align-items: center; gap: 5px; }
+.pill:hover { border-color: var(--ink); color: var(--ink); }
+.pill.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+/* vocabulary */
+.word-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); }
+.word-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1rem 1.1rem 1.15rem; cursor: pointer; transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease, opacity .24s ease; position: relative; overflow: hidden; }
+.word-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 4px 16px var(--accent-shadow); }
+.word-card.flipped .wfront { display: none; }
+.word-card.flipped .wback  { display: block; }
+.wfront { display:flex; flex-direction:column; min-height:100%; }
+.wback { display: none; }
+.word-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.word-copy { flex: 1 1 auto; min-width: 0; }
+.word-heading-line { display:flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.word-en   { font-family: var(--serif); font-size: 1.35rem; font-weight: 500; color: var(--ink); }
+.word-pronunciation-inline { display:inline-flex; align-items:center; gap:6px; }
+.word-pos  { font-size: 11px; color: var(--accent); font-weight: 500; text-transform: uppercase; letter-spacing: .06em; margin: 4px 0 6px; }
+.word-hint { font-size: 13px; color: var(--muted); line-height: 1.6; }
+.word-def  { font-size: 14px; color: var(--ink); line-height: 1.6; margin-bottom: 8px; }
+.word-ex   { font-size: 13px; color: var(--muted); font-style: italic; line-height: 1.5; border-left: 3px solid var(--accent); padding-left: 10px; }
+.word-detail-stack { display:grid; gap: 10px; margin-top: 10px; }
+.flip-hint { font-size: 10px; color: var(--border); }
+.word-actions { display: flex; gap: 5px; align-items: center; flex-shrink: 0; }
+.word-footer-row { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:auto; padding-top: 14px; padding-bottom: 2px; }
+.speak-btn { background: none; border: none; cursor: pointer; min-width: 30px; min-height: 30px; padding: 6px; border-radius: 8px; color: var(--muted); font-size: 14px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; transition: color .15s, background-color .15s; }
+.speak-btn:hover { color: var(--accent); }
+.speak-btn:focus-visible,
+.btn-ghost:focus-visible,
+.tag-dot-btn:focus-visible,
+.subtab:focus-visible,
+.tag-pick-btn:focus-visible,
+.word-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tag-dots { display: flex; gap: 4px; }
+.tag-dot-btn {
+  border: none;
+  background: none;
+  cursor: pointer;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 6px;
+  margin: -6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tag-dot { width: 9px; height: 9px; border-radius: 50%; cursor: pointer; transition: transform .15s; border: 1.5px solid transparent; }
+.tag-dot-btn:hover .tag-dot { transform: scale(1.3); }
+.tag-dot.on { border-color: rgba(0,0,0,.22); transform: scale(1.15); }
+.tag-badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.tag-badge  { font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+.tag-badge-tone { background: var(--tag-color-soft); color: var(--tag-color); }
+.tag-badge-neutral { background: var(--cream); color: var(--ink); }
+.tag-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tag-color);
+  display: inline-block;
+  flex: 0 0 auto;
+}
+.tag-filter-swatch {
+  width: 7px;
+  height: 7px;
+}
+.tag-dot {
+  background: var(--tag-color);
+}
+.tag-dot.is-muted {
+  opacity: .24;
+}
+.draft-grid { display:grid; grid-template-columns: 1.2fr .8fr; gap: 12px; }
+.draft-stack { display:grid; gap: 10px; }
+.inline-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.status-note { font-size:12px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+.draft-meta { display:flex; gap:8px; flex-wrap:wrap; margin-top: 10px; }
+.mini-chip { font-size:10px; padding:3px 9px; border-radius: 999px; background: var(--cream); color: var(--muted); font-weight:500; }
+.vocab-title { margin-bottom: 1.1rem; }
+.entry-layout { display:grid; grid-template-columns: minmax(0, 1.25fr) minmax(240px, .75fr); gap: 14px; align-items: start; }
+.entry-fields { display:grid; grid-template-columns: minmax(0, 1.2fr) minmax(220px, .8fr); gap: 10px; align-items: end; }
+.entry-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top: 12px; }
+.entry-copy { font-size: 13px; line-height: 1.8; color: var(--ink); margin-bottom: 4px; }
+.entry-shell { display:grid; gap: 12px; }
+.entry-core { display:grid; gap: 12px; }
+.entry-aside {
+  display:grid;
+  gap: 12px;
+  padding: 1.2rem 1.25rem;
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-cream-soft), var(--surface-paper-soft));
+  border: 1px solid var(--border-soft);
+}
+.entry-note { font-size: 12px; line-height: 1.75; color: var(--muted); }
+.status-banner {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 1rem;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  transition: border-color .2s ease, background .2s ease, transform .2s ease;
+}
+.status-banner.is-idle { background: var(--surface-raised-idle); }
+.status-banner.is-progress { border-color: var(--status-progress-border); background: var(--status-progress-bg); }
+.status-banner.is-success { border-color: var(--status-success-border); background: var(--status-success-bg); }
+.status-banner.is-error { border-color: var(--status-error-border); background: var(--status-error-bg); }
+.status-badge {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.status-text { font-size: 13px; line-height: 1.7; color: var(--ink); }
+.vocab-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 42px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 24px) calc(50% - 2px),
+    calc(100% - 18px) calc(50% - 2px);
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+}
+.composer-card { border-radius: 18px; }
+.smart-paste-grid { display:grid; grid-template-columns: minmax(240px, .75fr) minmax(0, 1.25fr); gap: 14px; align-items: start; }
+.smart-paste-aside { display:grid; gap: 12px; align-content: start; }
+.panel-intro { font-size: 13px; line-height: 1.75; color: var(--ink); }
+.panel-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.draft-review-shell { display:grid; gap: 14px; }
+.draft-review-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, .78fr) minmax(0, 1.22fr);
+  gap: 16px;
+  align-items: start;
+}
+.draft-review-aside {
+  position: sticky;
+  top: 96px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.draft-review-main { min-width: 0; }
+.duplicate-summary {
+  display:grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-cream-strong), var(--surface-paper-soft));
+}
+.duplicate-summary-head { display:grid; gap:8px; }
+.duplicate-summary-copy { font-size: 12px; color: var(--muted); line-height: 1.6; }
+.duplicate-summary-inline { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom: 6px; }
+.duplicate-list {
+  display:grid;
+  gap: 8px;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.duplicate-item {
+  display:grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--surface-card-soft);
+}
+.duplicate-main { min-width: 0; }
+.duplicate-topline { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+.duplicate-word { font-family: var(--serif); font-size: 1rem; font-weight: 500; color: var(--ink); }
+.duplicate-item-summary { font-size: 12px; color: var(--ink); line-height: 1.55; margin-top: 5px; }
+.duplicate-meta { display:flex; gap:6px; flex-wrap:wrap; margin-top: 7px; }
+.draft-card { margin-top: 12px; padding: 1.2rem 1.25rem 1.25rem; }
+.draft-card-header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom: 10px; }
+.draft-card-title { display:grid; gap: 2px; }
+.draft-card-kicker { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 500; }
+.draft-card-word { font-family: var(--serif); font-size: 1.15rem; font-weight: 500; line-height: 1.2; }
+.draft-card-toggle { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); }
+.draft-editor-grid { display:grid; grid-template-columns: minmax(180px, .6fr) minmax(0, 1.4fr); gap: 14px; }
+.draft-editor-compact,
+.draft-editor-long { display:grid; gap: 10px; align-content:start; }
+.draft-editor-compact textarea,
+.draft-editor-long textarea { min-height: 90px; }
+.draft-editor-long .notes-field textarea { min-height: 112px; }
+.manual-add-grid { margin-top: 4px; }
+.lexicon-shell { display:grid; gap: var(--space-xl); }
+.lexicon-intro {
+  display: grid;
+  gap: var(--space-md);
+}
+.lexicon-kicker {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  font-weight: 500;
+}
+.lexicon-title-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  align-items: end;
+  flex-wrap: wrap;
+}
+.lexicon-title {
+  font-family: var(--serif);
+  font-size: 1.55rem;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.lexicon-controls {
+  display: grid;
+  gap: var(--space-lg);
+}
+.lexicon-toolbar {
+  display:grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  align-items:end;
+}
+.lexicon-results {
+  display: grid;
+  gap: var(--space-lg);
+}
+.lexicon-results-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  align-items: end;
+  flex-wrap: wrap;
+}
+.lexicon-results-title {
+  display: grid;
+  gap: var(--space-xs);
+}
+.lexicon-results-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  font-weight: 500;
+}
+.lexicon-results-copy {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+.lexicon-filter-band {
+  display: grid;
+  gap: var(--space-sm);
+}
+/* modal */
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(26,24,20,.45); z-index: 200; align-items: center; justify-content: center; }
+.modal-overlay.open { display: flex; }
+.modal { background: var(--card); border-radius: 20px; padding: 2rem; width: 480px; max-width: 95vw; box-shadow: 0 24px 60px rgba(0,0,0,.15); }
+.modal-title { font-family: var(--serif); font-size: 1.4rem; font-weight: 500; margin-bottom: 1.2rem; }
+.form-row { margin-bottom: 12px; }
+.form-label { font-size: 12px; color: var(--muted); font-weight: 500; margin-bottom: 5px; display: block; }
+.tag-picker { display: flex; gap: 8px; flex-wrap: wrap; }
+.tag-pick-btn { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border); cursor: pointer; font-size: 12px; font-weight: 500; background: none; font-family: var(--sans); color: var(--muted); transition: all .15s; }
+.tag-pick-btn:hover { border-color: var(--ink); color: var(--ink); }
+.tag-pick-btn.sel { color: white; border-color: transparent; background: var(--tag-color); }
+.word-delete-btn { color: var(--border); }
+.word-delete-btn:hover { color: var(--accent); }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 1.4rem; }
+
+/* listening */
+.listen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.listen-title { margin-bottom: 1rem; }
+.listen-expression-panel { display: grid; gap: 14px; }
+.listen-expression-filters { margin-bottom: 6px; }
+.col-label { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 500; margin-bottom: 8px; }
+.expr-item { padding: 15px 0; border-bottom: 1px solid var(--cream); }
+.expr-item:last-child { border-bottom: none; }
+.expr-phrase { font-size: 14px; font-weight: 500; color: var(--ink); }
+.expr-note   { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.65; }
+.expr-meta   { display: flex; gap: 5px; margin-top: 8px; }
+.expr-tag    { font-size: 10px; padding: 2px 9px; border-radius: 10px; background: var(--cream); color: var(--muted); font-weight: 500; }
+.diff-output { line-height: 2.2; font-size: 14px; }
+.diff-line { margin-bottom: 8px; }
+.diff-line:last-child { margin-bottom: 0; }
+.diff-output-detailed { line-height: 2.5; }
+.diff-pair { display: inline-flex; gap: 4px; align-items: baseline; flex-wrap: wrap; margin-right: 4px; }
+.diff-change { display: inline-flex; gap: 4px; align-items: baseline; flex-wrap: wrap; }
+.diff-kind { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 2px; }
+.diff-arrow { color: var(--muted); }
+.diff-empty { color: var(--muted); font-size: 12px; }
+.diff-view-controls { display:flex; gap:6px; margin-top:12px; margin-bottom:6px; }
+.diff-view-btn { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-size: 12px; cursor: pointer; font-family: var(--sans); }
+.diff-view-btn.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.diff-added   { background: #d4edda; color: #155724; border-radius: 3px; padding: 0 2px; }
+.diff-removed { background: #f8d7da; color: #721c24; border-radius: 3px; padding: 0 2px; text-decoration: line-through; }
+
+/* reading */
+.upload-zone { border: 2px dashed var(--border); border-radius: 16px; padding: 2.5rem; text-align: center; cursor: pointer; transition: border .2s; margin-bottom: 1rem; display: block; }
+.upload-zone:hover { border-color: var(--accent); }
+.upload-zone input { display: none; }
+.material-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--cream); gap: 10px; }
+.material-row:last-child { border-bottom: none; }
+#sec-reading { max-width: min(1500px, calc(100vw - 48px)); }
+.reading-viewer-shell { display: grid; gap: 1.25rem; }
+.reading-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 3.15fr) minmax(220px, 1fr);
+  grid-template-areas: "left center right";
+  gap: 1.6rem;
+  align-items: start;
+}
+.reading-margin-left { grid-area: left; }
+.reading-page-wrap { grid-area: center; min-width: 0; }
+.reading-margin-right { grid-area: right; }
+.reading-margin {
+  min-width: 0;
+}
+.reading-margin-track {
+  position: relative;
+  display: grid;
+  gap: .8rem;
+}
+.reading-margin-track.is-positioned {
+  display: block;
+}
+.reading-margin-track.is-positioned .reading-note-slot {
+  position: absolute;
+  inset-inline: 0;
+}
+.reading-rail-empty {
+  padding: 1rem 1.05rem;
+  border-radius: 18px;
+  border: 1px dashed rgba(212,207,194,.95);
+  background: rgba(255,255,255,.54);
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+.reading-note-slot {
+  transition: transform .2s ease;
+}
+.reading-note-chip {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .85rem;
+  align-items: start;
+  padding: .95rem 1rem 1rem;
+  border-radius: 18px;
+  border: 1px solid rgba(212,207,194,.92);
+  background: rgba(255,255,255,.72);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--sans);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 24px rgba(26,24,20,.06);
+  transition: border-color .2s ease, background .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.reading-note-chip:hover,
+.reading-note-chip:focus-visible,
+.reading-note-slot.is-active .reading-note-chip {
+  border-color: rgba(200,75,47,.5);
+  background: rgba(255,255,255,.94);
+  box-shadow: 0 14px 30px rgba(200,75,47,.12);
+  transform: translateY(-1px);
+}
+.reading-note-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.65rem;
+  height: 1.65rem;
+  padding: 0 .38rem;
+  border-radius: 999px;
+  border: 1px solid rgba(200,75,47,.24);
+  background: rgba(253,243,241,.98);
+  color: var(--accent);
+  font-family: var(--serif);
+  font-size: .88rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.reading-note-body {
+  display: block;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.reading-page {
+  position: relative;
+  padding: 1.2rem;
+  border-radius: 30px;
+  border: 1px solid rgba(212,207,194,.92);
+  background:
+    radial-gradient(circle at top, rgba(255,255,255,.94), rgba(245,241,232,.94) 56%, rgba(237,233,220,.92)),
+    linear-gradient(180deg, rgba(255,255,255,.76), rgba(255,255,255,.38));
+  box-shadow:
+    0 26px 70px rgba(26,24,20,.08),
+    inset 0 1px 0 rgba(255,255,255,.9);
+}
+.reading-page::before {
+  content: "";
+  position: absolute;
+  inset: 1rem;
+  border-radius: 24px;
+  border: 1px solid rgba(212,207,194,.46);
+  pointer-events: none;
+}
+.reading-page-head {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: baseline;
+  padding: .15rem .4rem 1rem;
+  margin-bottom: .9rem;
+  border-bottom: 1px solid rgba(212,207,194,.76);
+}
+.reading-page-kicker {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--muted);
+  font-weight: 600;
+  margin-top: .58rem;
+  margin-left: .28rem;
+}
+.reading-page-copy {
+  max-width: 28rem;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--muted);
+  text-align: right;
+}
+.reading-body {
+  position: relative;
+  font-size: 16px;
+  line-height: 2.05;
+  color: var(--ink);
+  white-space: pre-wrap;
+  min-height: 420px;
+  padding: .2rem .4rem .6rem;
+}
+.reader-annotation {
+  display: inline;
+  padding: .02rem .08rem .06rem;
+  margin: 0;
+  border: none;
+  border-radius: .45rem;
+  background: rgba(200,75,47,.14);
+  box-shadow: inset 0 -.08rem 0 rgba(200,75,47,.24);
+  color: inherit;
+  cursor: pointer;
+  transition: background .18s ease, box-shadow .18s ease;
+}
+.reader-annotation:hover,
+.reader-annotation:focus-visible,
+.reader-annotation.is-active {
+  background: rgba(200,75,47,.2);
+  box-shadow: inset 0 -.08rem 0 rgba(200,75,47,.42), 0 0 0 2px rgba(200,75,47,.08);
+  outline: none;
+}
+.reader-annotation-text { white-space: pre-wrap; }
+.reader-annotation-marker {
+  display: inline-flex;
+  vertical-align: super;
+  margin-left: .12rem;
+}
+.reader-annotation-marker::before {
+  content: attr(data-number);
+  color: var(--accent);
+  font-family: var(--serif);
+  font-size: .74rem;
+  line-height: 1;
+  font-weight: 700;
+}
+.reading-popover {
+  position: fixed;
+  z-index: 120;
+  min-width: 210px;
+  max-width: min(320px, calc(100vw - 24px));
+  padding: .95rem;
+  border-radius: 18px;
+  border: 1px solid rgba(212,207,194,.96);
+  background: rgba(255,255,255,.97);
+  box-shadow: 0 22px 46px rgba(26,24,20,.16);
+  backdrop-filter: blur(14px);
+}
+.reading-popover[hidden] { display: none; }
+.reading-popover-context {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--muted);
+  font-weight: 700;
+  margin-bottom: .65rem;
+}
+.reading-popover-note {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.reading-popover-action { width: 100%; }
+.reading-popover textarea { min-height: 100px; }
+.reading-popover-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: .8rem;
+  flex-wrap: wrap;
+}
+
+/* writing */
+.writing-meta-grid { display: grid; grid-template-columns: 220px 220px; gap: 12px; margin-bottom: 1rem; align-items: end; }
+.writing-meta-grid.is-task-2 { grid-template-columns: 220px 293px; }
+.writing-type-field { position: relative; }
+.writing-type-field select { appearance: none; -webkit-appearance: none; padding-right: 34px; }
+.writing-type-field::after {
+  content: '';
+  position: absolute;
+  right: 14px;
+  bottom: 15px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.writing-prompt-shell { display: grid; gap: 12px; margin-top: 1rem; }
+.writing-prompt-shell.has-images { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; }
+.writing-image-panel { display: none; }
+.writing-prompt-shell.has-images .writing-image-panel { display: block; }
+.writing-image-upload { display: none; margin-top: 1rem; }
+.writing-image-upload.is-visible { display: block; }
+.writing-file-input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none; }
+.writing-file-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.writing-file-status { font-size: 12px; color: var(--muted); }
+.writing-image-preview { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 8px; }
+.writing-image-preview img { display: block; width: 100%; height: auto; border: none; border-radius: 0; background: transparent; }
+.writing-action-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.writing-score-submit { display: flex; gap: 8px; margin-left: auto; align-items: stretch; }
+.writing-score-submit input { width: 140px; height: 37px; }
+.writing-score-submit .btn { height: 37px; display: inline-flex; align-items: center; justify-content: center; }
+.writing-submission-summary { width: 100%; display: grid; grid-template-columns: 74px minmax(120px,1fr) minmax(120px,1fr) 70px 86px 34px; gap: 10px; align-items: center; text-align: left; color: var(--ink); font-family: var(--sans); cursor: pointer; }
+.writing-summary-cell { min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.writing-summary-muted { color: var(--muted); }
+.writing-summary-score { font-family: var(--serif); font-size: 1.35rem; font-weight: 700; color: var(--accent); text-align: center; }
+.writing-delete-btn { justify-self: end; padding: 5px 9px; }
+.writing-submission-detail { margin-top: 1rem; display: grid; gap: 12px; }
+.writing-detail-block { background: var(--cream); padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
+.writing-detail-label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 500; margin-bottom: 5px; }
+.writing-detail-image img { display: block; width: 100%; height: auto; margin-top: 8px; }
+.writing-essay-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 20px; background: var(--cream); }
+.writing-essay-tab { border: none; border-radius: 18px; padding: 5px 12px; font-family: var(--sans); font-size: 12px; color: var(--muted); background: transparent; cursor: pointer; }
+.writing-essay-tab.active { background: var(--ink); color: var(--paper); }
+.writing-revision-stage { display: grid; grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) minmax(120px, 190px); gap: 14px; align-items: start; margin-top: 1rem; }
+.writing-revision-rail { display: grid; gap: 10px; }
+.writing-revision-rail.is-positioned { display: block; position: relative; }
+.writing-revision-rail.is-positioned .writing-revision-note-chip { position: absolute; left: 0; right: 0; }
+.writing-revision-page { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.15rem 1.2rem; min-height: 280px; font-size: 14px; line-height: 2; white-space: pre-wrap; outline: none; }
+.writing-revision-toolbar { position: sticky; top: 76px; z-index: 30; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); }
+.writing-revision-delete { background: transparent; color: #9b2f20; text-decoration: line-through; padding: 1px 2px; border-radius: 0; }
+.writing-revision-insert { background: transparent; color: #1d4ed8; padding: 1px 2px; border-radius: 0; }
+.writing-revision-comment { background: #fff7ed; border-bottom: 1px solid #f59e0b; padding: 1px 2px; border-radius: 4px; }
+.writing-revision-caret { display: inline-block; width: 2px; height: 1.35em; margin: 0 2px; background: #1d4ed8; border-radius: 2px; vertical-align: -0.22em; box-shadow: 0 0 0 1px #93c5fd; animation: writingCaretBlink 1s steps(2, start) infinite; }
+@keyframes writingCaretBlink { 50% { opacity: .28; } }
+.writing-revision-comment-marker { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; margin-left: 3px; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 10px; font-family: var(--sans); vertical-align: super; }
+.writing-revision-note-chip { background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; padding: 10px; font-size: 12px; line-height: 1.55; }
+.writing-revision-note-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; margin-bottom: 5px; }
+.writing-revision-empty { color: var(--muted); font-size: 12px; line-height: 1.6; padding: 10px; border: 1px dashed var(--border); border-radius: 10px; }
+.writing-revision-context { display: grid; gap: 8px; margin-bottom: 12px; }
+.writing-revision-context img { display: block; width: 100%; height: auto; margin-top: 8px; }
+.score-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin-bottom: 1rem; }
+.score-box  { background: var(--cream); border-radius: 12px; padding: 12px; text-align: center; }
+.score-val  { font-family: var(--serif); font-size: 1.5rem; font-weight: 500; color: var(--ink); }
+.score-lbl  { font-size: 10px; color: var(--muted); margin-top: 3px; }
+
+/* loading / empty */
+.loading { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; padding: .8rem 0; }
+.dots span { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; margin-right: 2px; }
+.dots span:nth-child(2) { animation-delay: .2s; }
+.dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes pulse { 0%,80%,100%{opacity:.15;transform:scale(.8)} 40%{opacity:1;transform:scale(1)} }
+.empty { text-align: center; padding: 3rem 1rem; color: var(--muted); }
+.empty-icon { font-size: 2rem; opacity: .3; margin-bottom: .8rem; }
+.empty p { font-size: 14px; line-height: 1.7; }
+
+@media(max-width:980px) {
+  #sec-reading {
+    max-width: min(960px, calc(100vw - 32px));
+  }
+  .reading-stage {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "center"
+      "left"
+      "right";
+    gap: 1rem;
+  }
+  .reading-body { min-height: 320px; }
+  .reading-margin-track,
+  .reading-margin-track.is-positioned {
+    display: grid;
+    min-height: 0 !important;
+  }
+  .reading-margin-track.is-positioned .reading-note-slot {
+    position: static;
+  }
+  .reading-page-head {
+    align-items: start;
+    flex-direction: column;
+  }
+  .reading-page-copy { text-align: left; }
+  .writing-revision-stage { grid-template-columns: 1fr; }
+}
+
+@media(max-width:620px) {
+  nav { padding: 1rem; flex-wrap: wrap; gap: 8px; }
+  .section { padding: 1.5rem 1rem; }
+  .word-grid, .listen-grid, .writing-meta-grid, .writing-prompt-shell.has-images, .writing-revision-stage, .score-grid, .draft-grid, .entry-layout, .entry-fields, .smart-paste-grid, .draft-editor-grid, .duplicate-item, .lexicon-toolbar { grid-template-columns: 1fr; }
+  .writing-score-submit { width: 100%; margin-left: 0; }
+  .writing-score-submit input, .writing-score-submit .btn { flex: 1 1 0; }
+  .draft-review-layout { grid-template-columns: 1fr; }
+  .draft-review-aside { position: static; top: auto; }
+  .lexicon-title-row,
+  .lexicon-results-head { align-items: start; }
+  #sec-reading { max-width: calc(100vw - 20px); }
+  .reading-page { padding: .95rem; border-radius: 22px; }
+  .reading-popover { max-width: calc(100vw - 18px); }
+}
+</style>
+</head>
+<body>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-title">Add a new word</div>
+    <div class="form-row"><label class="form-label">Word</label><input type="text" id="m-word" placeholder="e.g. eloquent"></div>
+    <div class="form-row"><label class="form-label">Part of speech</label><input type="text" id="m-pos" placeholder="adjective / noun / verb…"></div>
+    <div class="form-row"><label class="form-label">Short hint</label><input type="text" id="m-hint" placeholder="e.g. fluent and persuasive"></div>
+    <div class="form-row"><label class="form-label">Definition</label><input type="text" id="m-def" placeholder="Fluent and persuasive in speaking or writing."></div>
+    <div class="form-row"><label class="form-label">Example sentence</label><input type="text" id="m-ex" placeholder="She gave an eloquent speech at the ceremony."></div>
+    <div class="form-row">
+      <label class="form-label">Tags</label>
+      <div class="tag-picker">
+        <button type="button" class="tag-pick-btn" data-tag="pronunciation" aria-pressed="false" aria-label="Pronunciation, not selected" style="--tag-color:var(--tag-pronunciation)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Pronunciation</button>
+        <button type="button" class="tag-pick-btn" data-tag="meaning" aria-pressed="false" aria-label="Meaning confused, not selected" style="--tag-color:var(--tag-meaning)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Meaning confused</button>
+        <button type="button" class="tag-pick-btn" data-tag="memory" aria-pressed="false" aria-label="Hard to remember, not selected" style="--tag-color:var(--tag-memory)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Hard to remember</button>
+        <button type="button" class="tag-pick-btn" data-tag="mastered" aria-pressed="false" aria-label="Mastered, not selected" style="--tag-color:var(--tag-mastered)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Mastered</button>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="saveWord()">Save word</button>
+    </div>
+  </div>
+</div>
+
+<!-- NAV -->
+<nav>
+  <div class="logo">Sh<span>uck</span></div>
+  <div class="nav-tabs">
+    <button type="button" class="tab active" onclick="showTab('vocab',this)">Vocabulary</button>
+    <button type="button" class="tab" onclick="showTab('listening',this)">Listening</button>
+    <button type="button" class="tab" onclick="showTab('reading',this)">Reading</button>
+    <button type="button" class="tab" onclick="showTab('writing',this)">Writing</button>
+  </div>
+</nav>
+
+<!-- VOCABULARY -->
+<div class="section active" id="sec-vocab">
+  <div class="section-title vocab-title">Build Your <em>Vocabulary</em></div>
+  <div class="subtabs" role="tablist" aria-label="Vocabulary views">
+    <button
+      type="button"
+      class="subtab active"
+      id="vocab-input-tab"
+      role="tab"
+      aria-selected="true"
+      aria-controls="vocab-input-view"
+      tabindex="0"
+      onclick="switchVocabView('input',this)"
+      onkeydown="handleVocabTabKeydown(event,'input')"
+    >Input</button>
+    <button
+      type="button"
+      class="subtab"
+      id="vocab-lexicon-tab"
+      role="tab"
+      aria-selected="false"
+      aria-controls="vocab-lexicon-view"
+      tabindex="-1"
+      onclick="switchVocabView('lexicon',this)"
+      onkeydown="handleVocabTabKeydown(event,'lexicon')"
+    >Lexicon</button>
+  </div>
+
+  <div id="vocab-input-view" role="tabpanel" aria-labelledby="vocab-input-tab" aria-hidden="false">
+    <div class="card">
+      <div class="card-label">Entry bar</div>
+      <div class="entry-layout">
+        <div class="entry-shell">
+          <div class="entry-fields">
+            <div>
+              <label class="form-label">Word</label>
+              <input type="text" id="entry-word" placeholder="e.g. bank or bank, issue, fine">
+            </div>
+            <div>
+              <label class="form-label">Part of speech</label>
+              <select id="entry-pos" class="vocab-select">
+                <option value="">Choose one</option>
+                <option value="noun">Noun</option>
+                <option value="verb">Verb</option>
+                <option value="adjective">Adjective</option>
+                <option value="adverb">Adverb</option>
+                <option value="preposition">Preposition</option>
+                <option value="phrase">Phrase</option>
+                <option value="unknown/unsure">Unknown / unsure</option>
+              </select>
+            </div>
+          </div>
+          <div class="entry-actions">
+            <button class="btn btn-primary" onclick="openSmartPaste()" id="smart-paste-btn">Smart Paste</button>
+            <button class="btn btn-outline" onclick="openManualAdd()" id="manual-add-btn">Manual Add</button>
+            <button class="btn btn-outline" onclick="resetDraftComposer()">Clear</button>
+          </div>
+        </div>
+        <div class="entry-aside">
+          <div class="card-label" style="margin-bottom:0">Workflow</div>
+          <div class="entry-copy">
+            Route one or more words, review one draft group at a time, then confirm them into Lexicon.
+          </div>
+          <div class="entry-note">Use Input as the calm setup surface, then switch to denser review once draft cards appear.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="status-banner is-idle" id="draft-status-banner" role="status" aria-live="polite" aria-atomic="true">
+      <div>
+        <div class="status-badge" id="draft-status-label">Status</div>
+        <div class="status-text" id="draft-status">No active draft group yet.</div>
+      </div>
+    </div>
+
+    <div class="card composer-card" id="smart-paste-panel" style="display:none">
+      <div class="card-label">Smart Paste</div>
+      <div class="smart-paste-grid">
+        <div class="smart-paste-aside">
+          <div class="card" style="margin-bottom:0;background:var(--cream)">
+            <div class="card-label">Prompt template</div>
+            <div class="panel-intro">
+              Copy the external AI prompt, run it outside Shuck with the current word and POS, then paste the returned JSON here.
+            </div>
+          </div>
+          <div class="panel-actions">
+            <button class="btn btn-outline" onclick="copySmartPastePrompt()" id="smart-paste-copy-btn">Copy prompt</button>
+          </div>
+        </div>
+        <div class="draft-stack">
+          <div>
+            <label class="form-label">Structured JSON</label>
+            <textarea id="smart-paste-input" style="min-height:145px" placeholder='Single word: {"word":"bank","part_of_speech":"noun","entries":[...]} | Multiple words: [{"word":"bank","part_of_speech":"noun","entries":[...]}]'></textarea>
+          </div>
+          <div class="panel-actions">
+            <button class="btn btn-primary" onclick="generateFromSmartPaste()" id="smart-paste-generate-btn">Parse to drafts</button>
+            <button class="btn btn-outline" onclick="clearSmartPasteInput()">Clear</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card composer-card" id="manual-add-panel" style="display:none">
+      <div class="card-label">Manual Add</div>
+      <div class="draft-editor-grid manual-add-grid">
+        <div class="draft-editor-compact">
+          <div>
+            <label class="form-label">Word</label>
+            <input type="text" id="manual-word-proxy" readonly>
+          </div>
+          <div>
+            <label class="form-label">Part of speech</label>
+            <input type="text" id="manual-pos-proxy" readonly>
+          </div>
+          <div>
+            <label class="form-label">Register</label>
+            <input type="text" id="manual-register">
+          </div>
+          <div>
+            <label class="form-label">Chinese meaning</label>
+            <input type="text" id="manual-meaning">
+          </div>
+          <div>
+            <label class="form-label">Synonyms</label>
+            <textarea id="manual-synonyms" style="min-height:90px" placeholder="Comma-separated"></textarea>
+          </div>
+        </div>
+        <div class="draft-editor-long">
+          <div>
+            <label class="form-label">IELTS usage</label>
+            <textarea id="manual-usage" style="min-height:90px"></textarea>
+          </div>
+          <div>
+            <label class="form-label">English definition</label>
+            <textarea id="manual-definition" style="min-height:90px"></textarea>
+          </div>
+          <div>
+            <label class="form-label">Example sentence</label>
+            <textarea id="manual-example" style="min-height:90px"></textarea>
+          </div>
+          <div>
+            <label class="form-label">Collocations</label>
+            <textarea id="manual-collocations" style="min-height:90px" placeholder="Comma-separated"></textarea>
+          </div>
+          <div class="notes-field">
+            <label class="form-label">Notes</label>
+            <textarea id="manual-notes" style="min-height:120px"></textarea>
+          </div>
+          <div class="inline-actions">
+            <button class="btn btn-primary" onclick="generateFromManualAdd()" id="manual-add-generate-btn">Create draft</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="draft-review-card" style="display:none">
+      <div class="card-label">Draft review</div>
+      <div class="draft-review-shell">
+        <div class="draft-meta" id="draft-meta"></div>
+        <div class="draft-review-layout">
+          <aside class="draft-review-aside">
+            <div class="duplicate-summary" id="duplicate-review-card" style="display:none">
+              <div class="duplicate-summary-head">
+                <div>
+                  <div class="card-label" style="margin-bottom:6px">Possible duplicates / related entries</div>
+                  <div class="duplicate-summary-inline">
+                    <div class="duplicate-summary-copy" id="duplicate-summary-copy">Review existing entries before you confirm this draft set.</div>
+                    <button class="btn btn-outline" type="button" id="duplicate-toggle-btn" aria-controls="duplicate-candidate-list" aria-expanded="false" onclick="toggleDuplicateSummary()">Review</button>
+                  </div>
+                </div>
+              </div>
+              <div class="duplicate-list" id="duplicate-candidate-list" role="group" aria-label="Potential duplicate entries" style="display:none"></div>
+            </div>
+          </aside>
+          <div class="draft-review-main" id="draft-review-list"></div>
+        </div>
+      </div>
+      <div class="inline-actions" style="margin-top:18px">
+        <button class="btn btn-primary" onclick="confirmSelectedDrafts()" id="draft-confirm-btn">Confirm selected</button>
+        <button class="btn btn-outline" onclick="discardDraftGroup()">Discard group</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="vocab-lexicon-view" role="tabpanel" aria-labelledby="vocab-lexicon-tab" aria-hidden="true" style="display:none">
+    <div class="lexicon-shell">
+      <div class="lexicon-intro">
+        <div class="lexicon-kicker">Lexicon</div>
+        <div class="lexicon-title-row">
+          <div class="lexicon-title">Browse the confirmed shelf.</div>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:0">
+        <div class="lexicon-controls">
+          <div class="lexicon-toolbar">
+            <div>
+              <label class="form-label">Search</label>
+              <input type="text" id="lexicon-search" placeholder="Find a word, definition, or note" oninput="renderWords()">
+            </div>
+          </div>
+          <div class="lexicon-filter-band">
+            <div class="pill-row">
+              <button type="button" class="pill active" onclick="filterWords('all',this)">All words</button>
+              <button type="button" class="pill" onclick="filterWords('pronunciation',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-pronunciation)" aria-hidden="true"></span>Pronunciation</button>
+              <button type="button" class="pill" onclick="filterWords('meaning',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-meaning)" aria-hidden="true"></span>Meaning confused</button>
+              <button type="button" class="pill" onclick="filterWords('memory',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-memory)" aria-hidden="true"></span>Hard to remember</button>
+              <button type="button" class="pill" onclick="filterWords('mastered',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-mastered)" aria-hidden="true"></span>Mastered</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="lexicon-results">
+        <div class="lexicon-results-head">
+          <div class="lexicon-results-title">
+            <div class="lexicon-results-label">Browse Surface</div>
+            <div class="lexicon-results-copy" id="lexicon-results-copy">Showing the full confirmed shelf.</div>
+          </div>
+        </div>
+        <div class="word-grid" id="word-grid"></div>
+      </div>
+      <div class="empty" id="vocab-empty" style="display:none">
+        <div class="empty-icon">📚</div>
+        <p>No confirmed Lexicon entries yet.<br>Use <strong>Input</strong> to create and review your next word.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- LISTENING -->
+<div class="section" id="sec-listening">
+  <div class="section-title listen-title">Train Your <em>Ear</em></div>
+  <div class="subtabs">
+    <button class="subtab active" onclick="switchListen('practice',this)">Practice</button>
+    <button class="subtab" onclick="switchListen('expressions',this)">Saved expressions</button>
+  </div>
+
+  <div id="listen-practice">
+    <div class="card" style="margin-bottom:1rem">
+      <div class="card-label">Episode info</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div><label class="form-label">Episode title</label><input type="text" id="ep-title" placeholder="e.g. WSJ Tech News Briefing — March 2025"></div>
+        <div><label class="form-label">Date</label><input type="text" id="ep-date" placeholder="2025-03-19"></div>
+      </div>
+    </div>
+    <div class="listen-grid">
+      <div><div class="col-label">My dictation</div><textarea id="my-dictation" style="min-height:200px" placeholder="Write what you heard…"></textarea></div>
+      <div><div class="col-label">Original transcript</div><textarea id="orig-transcript" style="min-height:200px" placeholder="Paste the original text after listening…"></textarea></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button class="btn btn-outline" onclick="compareDictation()">Compare ↔ show differences</button>
+      <button class="btn btn-dark" onclick="saveSession()">Save session</button>
+    </div>
+    <div id="diff-view-controls" class="diff-view-controls" style="display:none">
+      <button type="button" class="diff-view-btn active" data-listen-view="manual" onclick="setListeningDiffView('manual',this)">Manual correction</button>
+      <button type="button" class="diff-view-btn" data-listen-view="detailed" onclick="setListeningDiffView('detailed',this)">Detailed diff</button>
+    </div>
+    <div id="diff-result" style="margin-top:1rem"></div>
+    <div id="expr-capture" style="display:none;margin-top:1.5rem">
+      <div class="card">
+        <div class="card-label">Capture an expression</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+          <div><label class="form-label">Phrase</label><input type="text" id="expr-phrase" placeholder="e.g. in the wake of"></div>
+          <div><label class="form-label">Type</label>
+            <select id="expr-type"><option>Idiom / phrase</option><option>Collocation</option><option>Grammar pattern</option><option>Useful word</option><option>Transition</option></select>
+          </div>
+        </div>
+        <div><label class="form-label">Note (meaning / usage)</label><input type="text" id="expr-note" placeholder="e.g. following a major event"></div>
+        <div style="margin-top:10px"><button class="btn btn-green" onclick="saveExpression()">Save expression</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="listen-expressions" class="listen-expression-panel" style="display:none">
+    <div class="pill-row listen-expression-filters">
+      <button class="pill active" onclick="filterExpr('all',this)">All</button>
+      <button class="pill" onclick="filterExpr('Idiom / phrase',this)">Idioms</button>
+      <button class="pill" onclick="filterExpr('Collocation',this)">Collocations</button>
+      <button class="pill" onclick="filterExpr('Grammar pattern',this)">Grammar</button>
+      <button class="pill" onclick="filterExpr('Useful word',this)">Words</button>
+    </div>
+    <div class="card">
+      <div id="expr-list"></div>
+      <div class="empty" id="expr-empty"><div class="empty-icon">🎧</div><p>No expressions saved yet.</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- READING -->
+<div class="section" id="sec-reading">
+  <div class="section-title">Your <em>reading</em></div>
+  <div class="section-sub">Upload your own texts, select a passage, and keep notes attached to the material.</div>
+  <div class="subtabs">
+    <button class="subtab active" onclick="switchRead('library',this)">My materials</button>
+    <button class="subtab" onclick="switchRead('viewer',this)">Reader</button>
+  </div>
+  <div id="read-library">
+    <label class="upload-zone">
+      <input type="file" accept=".txt,.md" onchange="handleUpload(event)">
+      <div style="font-size:1.8rem;opacity:.35;margin-bottom:.6rem">📄</div>
+      <div style="font-size:14px;font-weight:500;margin-bottom:4px">Drop a .txt file or click to upload</div>
+      <div style="font-size:12px;color:var(--muted)">Plain text files (.txt, .md)</div>
+    </label>
+    <div class="card">
+      <div class="card-label">Saved materials</div>
+      <div id="material-list"></div>
+      <div class="empty" id="material-empty"><div class="empty-icon">📁</div><p>No materials yet.</p></div>
+    </div>
+  </div>
+  <div id="read-viewer" style="display:none">
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:1rem">
+      <div id="read-title" style="font-family:var(--serif);font-size:1.2rem;font-weight:500;flex:1"></div>
+      <button class="btn btn-outline" onclick="switchRead('library',null)">← Library</button>
+    </div>
+    <div class="reading-viewer-shell">
+      <div class="reading-stage" id="reading-stage">
+        <aside class="reading-margin reading-margin-left" aria-label="Left note rail">
+          <div class="reading-margin-track" id="reading-rail-left"></div>
+        </aside>
+        <div class="reading-page-wrap">
+          <section class="reading-page" id="reading-page">
+            <div class="reading-page-head">
+              <div class="reading-page-kicker">Reader Surface</div>
+            <div class="reading-page-copy" id="reading-page-copy"></div>
+            </div>
+            <div class="reading-body" id="reading-body"></div>
+          </section>
+        </div>
+        <aside class="reading-margin reading-margin-right" aria-label="Right note rail">
+          <div class="reading-margin-track" id="reading-rail-right"></div>
+        </aside>
+      </div>
+    </div>
+    <div class="reading-popover" id="reading-popover" hidden></div>
+  </div>
+</div>
+
+<!-- WRITING -->
+<div class="section" id="sec-writing">
+  <div class="section-title">IELTS <em>writing</em></div>
+  <div class="section-sub">Select a task and type, write, then save your notes and estimated score.</div>
+  <div class="subtabs">
+    <button class="subtab active" onclick="switchWrite('practice',this)">Practice</button>
+    <button class="subtab" onclick="switchWrite('history',this)">My submissions</button>
+  </div>
+  <div id="write-practice">
+    <div class="card" style="margin-bottom:1rem">
+      <div class="card-label">Task type</div>
+      <div style="display:flex;gap:8px;margin-bottom:1.2rem">
+        <button class="btn btn-dark"    id="t1btn" onclick="setTask(1)">Task 1</button>
+        <button class="btn btn-primary" id="t2btn" onclick="setTask(2)">Task 2</button>
+      </div>
+      <div class="writing-meta-grid is-task-2" id="writing-meta-grid">
+        <div>
+          <label class="form-label">Source</label>
+          <input type="text" id="source-note" placeholder="Book, test, page">
+        </div>
+        <div class="writing-type-field">
+          <label class="form-label">Type</label>
+          <select id="question-type"></select>
+        </div>
+      </div>
+      <div class="writing-prompt-shell" id="writing-prompt-shell">
+        <div>
+          <label class="form-label">Question</label>
+          <textarea id="question-prompt" style="min-height:120px" placeholder="Paste or write the question here"></textarea>
+        </div>
+        <div class="writing-image-panel">
+          <label class="form-label">Images</label>
+          <div class="writing-image-preview" id="writing-image-preview"></div>
+        </div>
+      </div>
+      <div class="writing-image-upload" id="writing-image-upload">
+        <div class="writing-file-row">
+          <label class="btn btn-outline" for="task-image-input">Add images</label>
+          <span class="writing-file-status" id="writing-file-status">No images selected</span>
+        </div>
+        <input class="writing-file-input" type="file" id="task-image-input" accept="image/*" multiple onchange="handleWritingImages(this.files)">
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-label" id="essay-label">Writing</div>
+      <textarea id="essay-input" style="min-height:260px" placeholder="Start writing here…" oninput="updateWCount()"></textarea>
+      <div style="margin-top:1rem">
+        <label class="form-label">Model essay</label>
+        <textarea id="model-essay-input" style="min-height:180px" placeholder="Optional model essay"></textarea>
+      </div>
+      <div style="margin-top:1rem">
+        <label class="form-label">Improvement suggestion</label>
+        <textarea id="improvement-note" style="min-height:120px" placeholder="Add feedback, next revision focus, or teacher comments"></textarea>
+      </div>
+      <div class="writing-action-row">
+        <span style="font-size:12px;color:var(--muted)" id="wcount">0 words</span>
+        <div class="writing-score-submit">
+          <input type="text" id="estimated-score" placeholder="Score">
+          <button class="btn btn-primary" onclick="submitEssay()" id="submit-btn">Submit</button>
+        </div>
+      </div>
+    </div>
+    <div id="feedback-area"></div>
+  </div>
+  <div id="write-history" style="display:none">
+    <div id="sub-list"></div>
+    <div class="empty" id="sub-empty"><div class="empty-icon">✍️</div><p>No submissions yet.</p></div>
+    <div id="writing-revision-mode" style="display:none"></div>
+  </div>
+</div>
+
+<script src="listening-diff.js"></script>
+<script src="reading-annotations.js"></script>
+<script src="writing-revisions.js"></script>
+<script>
+const API = '/api';
+const SMART_PASTE_PROMPT_TEMPLATE = `You are a vocabulary assistant for an English learner building a personal word notebook.
+
+The user will provide a word and a part of speech (POS). Your job is to return all distinct senses of that word for the given POS as a JSON object.
+
+Rules:
+- Return ONLY raw JSON. No markdown fences, no explanation, no preamble.
+- Include every meaningfully distinct sense as a separate entry in the "entries" array.
+- If the word has only one sense for the given POS, return a single-item array.
+- All field values must be in English except "chinese_meaning", which must be in Simplified Chinese.
+- "register" must be one of: formal / neutral / informal / slang / technical
+- "ielts_usage" should be one concise sentence explaining when this sense appears in IELTS (reading, writing, listening, or speaking), or null if not relevant.
+- "collocations" should be 2-4 of the most common word pairings for this sense.
+- "synonyms" should list 1-3 near-synonyms for this specific sense only, not other senses.
+- "notes" should disambiguate this sense from other senses of the same word, or clarify register/usage nuance. Keep it under 20 words.
+- Do not invent senses. Only include senses that are in common use.
+
+Output schema:
+{
+  "word": string,
+  "part_of_speech": string,
+  "entries": [
+    {
+      "part_of_speech": string,
+      "ielts_usage": string | null,
+      "register": "formal" | "neutral" | "informal" | "slang" | "technical",
+      "chinese_meaning": string,
+      "english_definition": string,
+      "example_sentence": string,
+      "collocations": string[],
+      "synonyms": string[],
+      "notes": string
+    }
+  ]
+}
+
+User input format:
+Word: <word>
+POS: <part of speech>`;
+const TAG_CFG = {
+  pronunciation:{ color:'var(--tag-pronunciation)', soft:'var(--tag-pronunciation-soft)', label:'Pronunciation' },
+  meaning:      { color:'var(--tag-meaning)', soft:'var(--tag-meaning-soft)', label:'Meaning confused' },
+  memory:       { color:'var(--tag-memory)', soft:'var(--tag-memory-soft)', label:'Hard to remember' },
+  mastered:     { color:'var(--tag-mastered)', soft:'var(--tag-mastered-soft)', label:'Mastered' },
+};
+
+const DB = {
+  getWords:       async (tag)  => { try { const r=await fetch(`${API}/words${tag&&tag!=='all'?'?tag='+tag:''}`); return (await r.json()).data||[]; } catch{ return []; } },
+  addWord:        async (w)    => { const r=await fetch(`${API}/words`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(w)}); return (await r.json()).data; },
+  updateWord:     async (id,p) => { await fetch(`${API}/words/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)}); },
+  deleteWord:     async (id)   => { await fetch(`${API}/words/${id}`,{method:'DELETE'}); },
+  generateVocabDraft: async (payload) => {
+    const r=await fetch(`${API}/vocab/drafts/generate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not generate draft.');
+    return j.data;
+  },
+  updateVocabDraft: async (id, payload) => {
+    const r=await fetch(`${API}/vocab/drafts/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not update draft.');
+    return j.data;
+  },
+  confirmVocabDraft: async (id, payload) => {
+    const r=await fetch(`${API}/vocab/drafts/${id}/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not confirm draft.');
+    return j.data;
+  },
+  confirmVocabDrafts: async (draftIds, payload={}) => {
+    const r=await fetch(`${API}/vocab/drafts/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({draft_ids:draftIds,...payload})});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not confirm draft.');
+    return j.data;
+  },
+  deleteVocabDraft: async (id) => {
+    const r=await fetch(`${API}/vocab/drafts/${id}`,{method:'DELETE'});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not delete draft.');
+    return j.data;
+  },
+  getExpressions: async (type) => { try { const r=await fetch(`${API}/expressions${type&&type!=='all'?'?type='+encodeURIComponent(type):''}`); return (await r.json()).data||[]; } catch{ return []; } },
+  addExpression:  async (e)    => { await fetch(`${API}/expressions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(e)}); },
+  deleteExpr:     async (id)   => { await fetch(`${API}/expressions/${id}`,{method:'DELETE'}); },
+  getSubmissions: async ()     => { try { const r=await fetch(`${API}/submissions`); return (await r.json()).data||[]; } catch{ return []; } },
+  addSubmission:  async (s)    => { await fetch(`${API}/submissions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(s)}); },
+  updateSubmission: async (id,payload) => { await fetch(`${API}/submissions/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); },
+  deleteSubmission: async (id) => { await fetch(`${API}/submissions/${id}`,{method:'DELETE'}); },
+  getWritingRevisions: async (id) => {
+    const r=await fetch(`${API}/submissions/${id}/revisions`);
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not load revisions.');
+    return j.data||[];
+  },
+  addWritingRevision: async (id,payload) => {
+    const r=await fetch(`${API}/submissions/${id}/revisions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not save revision.');
+    return j.data;
+  },
+  updateWritingRevision: async (id,payload) => {
+    const r=await fetch(`${API}/writing-revisions/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not update revision.');
+    return j.data;
+  },
+  deleteWritingRevision: async (id) => {
+    const r=await fetch(`${API}/writing-revisions/${id}`,{method:'DELETE'});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not delete revision.');
+    return j.data;
+  },
+  getMaterials:   async ()     => { try { const r=await fetch(`${API}/materials`); return (await r.json()).data||[]; } catch{ return []; } },
+  getMaterial:    async (id)   => { const r=await fetch(`${API}/materials/${id}`); return (await r.json()).data; },
+  getMaterialAnnotations: async (id) => {
+    const r=await fetch(`${API}/materials/${id}/annotations`);
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not load annotations.');
+    return j.data||[];
+  },
+  addMaterialAnnotation: async (id, payload) => {
+    const r=await fetch(`${API}/materials/${id}/annotations`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not save note.');
+    return j.data;
+  },
+  updateAnnotation: async (id, payload) => {
+    const r=await fetch(`${API}/annotations/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not update note.');
+    return j.data;
+  },
+  deleteAnnotation: async (id) => {
+    const r=await fetch(`${API}/annotations/${id}`,{method:'DELETE'});
+    const j=await r.json();
+    if(!r.ok || !j.ok) throw new Error(j.error||'Could not delete note.');
+    return j.data;
+  },
+  addMaterial:    async (m)    => { await fetch(`${API}/materials`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)}); },
+  deleteMaterial: async (id)   => { await fetch(`${API}/materials/${id}`,{method:'DELETE'}); },
+};
+
+// NAV
+function showTab(name,el) {
+  if(name!=='reading'){
+    closeReadingPopover({ clearSelection: true, clearActive: true });
+    if(readingState.material || document.getElementById('read-viewer')?.style.display!=='none'){
+      renderReadingViewer();
+    }
+  }
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('sec-'+name).classList.add('active');
+  if(el) el.classList.add('active');
+  if(name==='listening') renderExpressions();
+  if(name==='reading')   renderMaterials();
+  if(name==='writing')   renderSubmissions();
+}
+
+// VOCABULARY
+let currentFilter='all';
+let vocabView='input';
+let activeInputMode=null;
+let activeDraftGroup=null;
+let draftGroupQueue=[];
+let draftGroupProgress={ current:0, total:0 };
+let selectedDraftIds=[];
+let duplicateSummaryExpanded=false;
+
+function splitList(value){
+  return String(value||'').split(',').map(v=>v.trim()).filter(Boolean);
+}
+
+function splitRequestedWords(value){
+  return String(value||'').split(/[\n,]+/g).map(v=>v.trim()).filter(Boolean);
+}
+
+function getTagStyleVars(tag){
+  const cfg=TAG_CFG[tag];
+  if(!cfg) return '';
+  return `--tag-color:${cfg.color};--tag-color-soft:${cfg.soft};`;
+}
+
+function normalizeSmartPasteJson(raw){
+  return String(raw || '')
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/\uFF1A/g, ':')
+    .replace(/\uFF0C/g, ',')
+    .replace(/\u3000/g, ' ')
+    .replace(/\uFEFF/g, '')
+    .trim();
+}
+
+function parseSmartPasteJson(raw){
+  try{
+    return JSON.parse(normalizeSmartPasteJson(raw));
+  }catch(error){
+    throw new Error('Smart Paste JSON is invalid. If you pasted from another AI, make sure it returned raw JSON with standard quotes.');
+  }
+}
+
+function switchVocabView(view,el){
+  vocabView=view;
+  const inputTab=document.getElementById('vocab-input-tab');
+  const lexiconTab=document.getElementById('vocab-lexicon-tab');
+  const inputPanel=document.getElementById('vocab-input-view');
+  const lexiconPanel=document.getElementById('vocab-lexicon-view');
+  inputPanel.style.display=view==='input'?'block':'none';
+  lexiconPanel.style.display=view==='lexicon'?'block':'none';
+  inputPanel.setAttribute('aria-hidden', view==='input' ? 'false' : 'true');
+  lexiconPanel.setAttribute('aria-hidden', view==='lexicon' ? 'false' : 'true');
+  inputTab?.setAttribute('aria-selected', view==='input' ? 'true' : 'false');
+  lexiconTab?.setAttribute('aria-selected', view==='lexicon' ? 'true' : 'false');
+  inputTab?.setAttribute('tabindex', view==='input' ? '0' : '-1');
+  lexiconTab?.setAttribute('tabindex', view==='lexicon' ? '0' : '-1');
+  document.querySelectorAll('#sec-vocab .subtab').forEach(btn=>btn.classList.remove('active'));
+  el?.classList.add('active');
+  if(view==='lexicon') renderWords();
+}
+
+function handleVocabTabKeydown(event, view){
+  const order=['input','lexicon'];
+  const currentIndex=order.indexOf(view);
+  let nextView=null;
+  if(event.key==='ArrowRight' || event.key==='ArrowDown') nextView=order[(currentIndex+1)%order.length];
+  else if(event.key==='ArrowLeft' || event.key==='ArrowUp') nextView=order[(currentIndex-1+order.length)%order.length];
+  else if(event.key==='Home') nextView=order[0];
+  else if(event.key==='End') nextView=order[order.length-1];
+  if(!nextView) return;
+  event.preventDefault();
+  const nextTab=document.getElementById(nextView==='input'?'vocab-input-tab':'vocab-lexicon-tab');
+  switchVocabView(nextView, nextTab);
+  nextTab?.focus();
+}
+
+function setDraftStatus(message, tone='idle'){
+  const banner=document.getElementById('draft-status-banner');
+  const label=document.getElementById('draft-status-label');
+  document.getElementById('draft-status').textContent=message;
+  banner.className=`status-banner is-${tone}`;
+  label.textContent=tone==='progress'
+    ? 'Working'
+    : tone==='success'
+      ? 'Saved'
+      : tone==='error'
+        ? 'Attention'
+        : 'Status';
+}
+
+function getEntryWord(){
+  return document.getElementById('entry-word').value.trim();
+}
+
+function getEntryWords(){
+  return splitRequestedWords(getEntryWord());
+}
+
+function getEntryPos(){
+  return document.getElementById('entry-pos').value.trim();
+}
+
+function ensureEntryBarReady(requirePos=true){
+  const word=getEntryWord();
+  const words=getEntryWords();
+  const partOfSpeech=getEntryPos();
+  if(!word){ alert('Please enter a word first.'); return null; }
+  if(!words.length){ alert('Please enter at least one valid word.'); return null; }
+  if(requirePos && !partOfSpeech){ alert('Please choose a part of speech.'); return null; }
+  return { word, words, part_of_speech: partOfSpeech };
+}
+
+function describeEntryWords(words){
+  if(!words.length) return '';
+  if(words.length===1) return `"${words[0]}"`;
+  return `${words.length} words`;
+}
+
+function resetDraftComposer(){
+  document.getElementById('entry-word').value='';
+  document.getElementById('entry-pos').value='';
+  document.getElementById('smart-paste-input').value='';
+  ['manual-usage','manual-meaning','manual-definition','manual-example','manual-register','manual-collocations','manual-synonyms','manual-notes','manual-word-proxy','manual-pos-proxy'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el) el.value='';
+  });
+  document.getElementById('smart-paste-panel').style.display='none';
+  document.getElementById('manual-add-panel').style.display='none';
+  activeInputMode=null;
+  setDraftStatus('No active draft group yet.', 'idle');
+}
+
+function clearActiveDraftGroup(keepComposer=false){
+  activeDraftGroup=null;
+  draftGroupQueue=[];
+  draftGroupProgress={ current:0, total:0 };
+  selectedDraftIds=[];
+  duplicateSummaryExpanded=false;
+  document.getElementById('draft-review-card').style.display='none';
+  document.getElementById('duplicate-review-card').style.display='none';
+  document.getElementById('draft-meta').innerHTML='';
+  document.getElementById('draft-review-list').innerHTML='';
+  document.getElementById('duplicate-candidate-list').innerHTML='';
+  if(!keepComposer) resetDraftComposer();
+}
+
+function buildManualEntryPayload(){
+  return {
+    part_of_speech: getEntryPos(),
+    ielts_usage: document.getElementById('manual-usage').value.trim(),
+    register: document.getElementById('manual-register').value.trim(),
+    chinese_meaning: document.getElementById('manual-meaning').value.trim(),
+    english_definition: document.getElementById('manual-definition').value.trim(),
+    example_sentence: document.getElementById('manual-example').value.trim(),
+    collocations: splitList(document.getElementById('manual-collocations').value),
+    synonyms: splitList(document.getElementById('manual-synonyms').value),
+    notes: document.getElementById('manual-notes').value.trim(),
+  };
+}
+
+function normalizeDraftGroups(data){
+  if(Array.isArray(data?.groups)) return data.groups;
+  return data ? [data] : [];
+}
+
+function loadDraftGroups(groups){
+  const normalizedGroups=Array.isArray(groups)?groups.filter(Boolean):[];
+  if(!normalizedGroups.length){
+    clearActiveDraftGroup(true);
+    return;
+  }
+  draftGroupQueue=normalizedGroups.slice(1);
+  draftGroupProgress={ current:1, total:normalizedGroups.length };
+  selectedDraftIds=[];
+  renderDraftGroup(normalizedGroups[0]);
+}
+
+function showNextDraftGroup(){
+  if(!draftGroupQueue.length){
+    clearActiveDraftGroup(true);
+    return null;
+  }
+  const nextGroup=draftGroupQueue.shift();
+  draftGroupProgress.current+=1;
+  selectedDraftIds=[];
+  renderDraftGroup(nextGroup);
+  return nextGroup;
+}
+
+function openSmartPaste(){
+  const entry=ensureEntryBarReady(false);
+  if(!entry) return;
+  activeInputMode='smart_paste';
+  document.getElementById('smart-paste-panel').style.display='block';
+  document.getElementById('manual-add-panel').style.display='none';
+  setDraftStatus(`Smart Paste ready for ${describeEntryWords(entry.words)}.`, 'idle');
+}
+
+function clearSmartPasteInput(){
+  const input=document.getElementById('smart-paste-input');
+  if(input) input.value='';
+  setDraftStatus('Structured JSON cleared.', 'idle');
+}
+
+async function copySmartPastePrompt(){
+  const entry=ensureEntryBarReady(false);
+  if(!entry) return;
+  const posLine=entry.part_of_speech
+    ? `POS: ${entry.part_of_speech}`
+    : 'POS: all common parts of speech. Include all common meanings across noun, verb, adjective, and other relevant parts of speech.';
+  const prompt=entry.words.length===1
+    ? `${SMART_PASTE_PROMPT_TEMPLATE}\n\nWord: ${entry.words[0]}\n${posLine}`
+    : `${SMART_PASTE_PROMPT_TEMPLATE}\n\nReturn a JSON array. Each item must follow the output schema above.\n\n${entry.words.map((word, index)=>`Item ${index + 1}\nWord: ${word}\n${posLine}`).join('\n\n')}`;
+  try{
+    await navigator.clipboard.writeText(prompt);
+    setDraftStatus(`Prompt copied for ${describeEntryWords(entry.words)}${entry.part_of_speech?` (${entry.part_of_speech})`:''}.`, 'success');
+  }catch{
+    setDraftStatus('Could not copy prompt automatically.', 'error');
+    alert('Could not copy prompt automatically. Your browser may block clipboard access.');
+  }
+}
+
+function openManualAdd(){
+  const entry=ensureEntryBarReady();
+  if(!entry) return;
+  activeInputMode='manual_add';
+  document.getElementById('manual-add-panel').style.display='block';
+  document.getElementById('smart-paste-panel').style.display='none';
+  document.getElementById('manual-word-proxy').value=entry.words.join(', ');
+  document.getElementById('manual-pos-proxy').value=getEntryPos();
+  setDraftStatus(`Manual Add ready for ${describeEntryWords(entry.words)}.`, 'idle');
+}
+
+function updateDraftCardField(id, field, value){
+  if(!activeDraftGroup) return;
+  const card=activeDraftGroup.cards.find(item=>item.id===id);
+  if(!card) return;
+  card[field]=value;
+}
+
+function toggleDraftSelection(id, checked){
+  if(checked){
+    if(!selectedDraftIds.includes(id)) selectedDraftIds.push(id);
+  }else{
+    selectedDraftIds=selectedDraftIds.filter(item=>item!==id);
+  }
+}
+
+function toggleDraftTag(id, tag){
+  if(!activeDraftGroup) return;
+  const card=activeDraftGroup.cards.find(item=>item.id===id);
+  if(!card) return;
+  card.tags=Array.isArray(card.tags)?card.tags:[];
+  const idx=card.tags.indexOf(tag);
+  if(idx>-1) card.tags.splice(idx,1);
+  else card.tags.push(tag);
+  renderDraftGroup(activeDraftGroup);
+}
+
+function toggleDuplicateSummary(force){
+  const wrap=document.getElementById('duplicate-review-card');
+  const list=document.getElementById('duplicate-candidate-list');
+  const btn=document.getElementById('duplicate-toggle-btn');
+  if(!wrap || wrap.style.display==='none') return;
+  duplicateSummaryExpanded=typeof force==='boolean' ? force : !duplicateSummaryExpanded;
+  list.style.display=duplicateSummaryExpanded ? 'grid' : 'none';
+  list.setAttribute('aria-hidden', duplicateSummaryExpanded ? 'false' : 'true');
+  btn.textContent=duplicateSummaryExpanded ? 'Collapse' : 'Review';
+  btn.setAttribute('aria-expanded', duplicateSummaryExpanded ? 'true' : 'false');
+}
+
+function renderDuplicateCandidates(candidates=[]){
+  const wrap=document.getElementById('duplicate-review-card');
+  const list=document.getElementById('duplicate-candidate-list');
+  const copy=document.getElementById('duplicate-summary-copy');
+  const btn=document.getElementById('duplicate-toggle-btn');
+  if(!candidates.length){
+    wrap.style.display='none';
+    list.innerHTML='';
+    list.setAttribute('aria-hidden', 'true');
+    btn?.setAttribute('aria-expanded', 'false');
+    return;
+  }
+
+  wrap.style.display='block';
+  copy.textContent=`Found ${candidates.length} existing entr${candidates.length===1?'y':'ies'} worth checking before you confirm this draft set.`;
+  list.innerHTML=candidates.map(candidate=>`
+    <div class="duplicate-item">
+      <div class="duplicate-main">
+        <div class="duplicate-topline">
+          <span class="duplicate-word">${candidate.word}</span>
+          <span class="word-pos" style="margin:0">${candidate.part_of_speech||'POS pending'}</span>
+          <span class="mini-chip">${candidate.match_type==='duplicate'?'Possible duplicate':'Related entry'}</span>
+        </div>
+        <div class="duplicate-item-summary">${candidate.english_definition||candidate.chinese_meaning||'No definition yet.'}</div>
+        <div class="duplicate-meta">
+          ${candidate.chinese_meaning?`<span class="mini-chip">${candidate.chinese_meaning}</span>`:''}
+          ${(candidate.tags||[]).map(tag=>`<span class="mini-chip">${tag}</span>`).join('')}
+        </div>
+      </div>
+    </div>
+  `).join('');
+  toggleDuplicateSummary(false);
+}
+
+function renderDraftGroup(group){
+  activeDraftGroup=group;
+  if(!selectedDraftIds.length){
+    selectedDraftIds=group.cards.map(card=>card.id);
+  } else {
+    selectedDraftIds=selectedDraftIds.filter(id=>group.cards.some(card=>card.id===id));
+  }
+  const cardWrap=document.getElementById('draft-review-card');
+  const list=document.getElementById('draft-review-list');
+  cardWrap.style.display='block';
+  document.getElementById('draft-meta').innerHTML=`
+    ${draftGroupProgress.total>1?`<span class="mini-chip">Review ${draftGroupProgress.current} / ${draftGroupProgress.total}</span>`:''}
+    <span class="mini-chip">Group ${group.entry_group_id.slice(0,8)}</span>
+    <span class="mini-chip">${group.cards.length} draft cards</span>
+    <span class="mini-chip">${selectedDraftIds.length} selected</span>
+  `;
+  renderDuplicateCandidates(group.duplicate_candidates||[]);
+  list.innerHTML=group.cards.map((card, index)=>{
+    const selected=selectedDraftIds.includes(card.id);
+    const tags=Array.isArray(card.tags)?card.tags:[];
+    return `
+      <div class="card draft-card" style="${selected?'':'opacity:.72'}">
+        <div class="draft-card-header">
+          <div class="draft-card-title">
+            <div class="draft-card-kicker">Draft card ${index + 1}</div>
+            <div class="draft-card-word">${card.word||group.word||''}</div>
+            <div class="word-pos">${card.part_of_speech||group.part_of_speech||''}</div>
+          </div>
+          <label class="draft-card-toggle">
+            <input type="checkbox" ${selected?'checked':''} onchange="toggleDraftSelection(${card.id}, this.checked)">
+            Include in confirm
+          </label>
+        </div>
+        <div class="draft-editor-grid">
+          <div class="draft-editor-compact">
+            <div>
+              <label class="form-label">Word</label>
+              <input type="text" value="${card.word||''}" oninput="updateDraftCardField(${card.id}, 'word', this.value.trim())">
+            </div>
+            <div>
+              <label class="form-label">Part of speech</label>
+              <input type="text" value="${card.part_of_speech||''}" oninput="updateDraftCardField(${card.id}, 'part_of_speech', this.value.trim())">
+            </div>
+            <div>
+              <label class="form-label">Register</label>
+              <input type="text" value="${card.register||''}" oninput="updateDraftCardField(${card.id}, 'register', this.value.trim())">
+            </div>
+            <div>
+              <label class="form-label">Chinese meaning</label>
+              <input type="text" value="${card.chinese_meaning||''}" oninput="updateDraftCardField(${card.id}, 'chinese_meaning', this.value.trim())">
+            </div>
+            <div>
+              <label class="form-label">Synonyms</label>
+              <textarea oninput="updateDraftCardField(${card.id}, 'synonyms', splitList(this.value))">${(card.synonyms||[]).join(', ')}</textarea>
+            </div>
+            <div>
+              <label class="form-label">Tags</label>
+              <div class="tag-picker">
+                ${Object.entries(TAG_CFG).map(([tag,cfg])=>`
+                  <button type="button" class="tag-pick-btn ${tags.includes(tag)?'sel':''}" aria-pressed="${tags.includes(tag)?'true':'false'}" aria-label="${cfg.label}, ${tags.includes(tag)?'selected':'not selected'}" style="${getTagStyleVars(tag)}" onclick="toggleDraftTag(${card.id}, '${tag}')"><span class="tag-swatch" aria-hidden="true"></span>${cfg.label}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="inline-actions">
+              <button class="btn btn-outline" onclick="discardDraftCard(${card.id})">Discard card</button>
+            </div>
+          </div>
+          <div class="draft-editor-long">
+            <div>
+              <label class="form-label">IELTS usage</label>
+              <textarea oninput="updateDraftCardField(${card.id}, 'ielts_usage', this.value)">${card.ielts_usage||''}</textarea>
+            </div>
+            <div>
+              <label class="form-label">English definition</label>
+              <textarea oninput="updateDraftCardField(${card.id}, 'english_definition', this.value)">${card.english_definition||''}</textarea>
+            </div>
+            <div>
+              <label class="form-label">Example sentence</label>
+              <textarea oninput="updateDraftCardField(${card.id}, 'example_sentence', this.value)">${card.example_sentence||''}</textarea>
+            </div>
+            <div>
+              <label class="form-label">Collocations</label>
+              <textarea oninput="updateDraftCardField(${card.id}, 'collocations', splitList(this.value))">${(card.collocations||[]).join(', ')}</textarea>
+            </div>
+            <div class="notes-field">
+              <label class="form-label">Notes</label>
+              <textarea oninput="updateDraftCardField(${card.id}, 'notes', this.value)">${card.notes||''}</textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+  setDraftStatus(
+    draftGroupProgress.total>1
+      ? `Draft ${draftGroupProgress.current} of ${draftGroupProgress.total} ready: ${group.word}.`
+      : `Draft group ready for review: ${group.word}.`,
+    'success'
+  );
+}
+
+function normalizeWordRecord(word){
+  return {
+    ...word,
+    tags: typeof word.tags==='string' ? JSON.parse(word.tags||'[]') : (word.tags||[]),
+  };
+}
+
+function renderWordCard(w){
+  const tags=w.tags||[];
+  const wordLabel=(w.word||'').replace(/"/g,'&quot;');
+  const pronunciationInline=(w.pronunciation?.audio_url || w.pronunciation?.phonetic_text)
+    ? `<div class="word-pronunciation-inline">
+        <button type="button" class="speak-btn" onclick='event.stopPropagation();speak(${JSON.stringify(w.word||'')})' aria-label="Pronounce ${wordLabel}" title="Pronounce">🔊</button>
+        ${w.pronunciation?.phonetic_text ? `<span class="status-note" style="margin-top:0">${w.pronunciation.phonetic_text}</span>` : ''}
+      </div>`
+    : '';
+  const dots=Object.entries(TAG_CFG).map(([k,c])=>
+    `<button type="button" class="tag-dot-btn" aria-label="${tags.includes(k)?'Remove':'Add'} ${c.label} tag for ${wordLabel}" aria-pressed="${tags.includes(k)?'true':'false'}" title="${tags.includes(k)?'Remove':'Add'} ${c.label} tag for ${w.word}" onclick='event.stopPropagation();toggleWordTag(${w.id},${JSON.stringify(k)},${JSON.stringify(tags)})'>
+      <span class="tag-dot ${tags.includes(k)?'on':''} ${!tags.includes(k)?'is-muted':''}" style="${getTagStyleVars(k)}" aria-hidden="true"></span>
+    </button>`
+  ).join('');
+  const badges=tags.map(t=>`<span class="tag-badge tag-badge-tone" style="${getTagStyleVars(t)}">${TAG_CFG[t]?.label}</span>`).join('');
+  return `
+    <div class="word-card" id="wc-${w.id}" tabindex="0" role="button" aria-pressed="false" aria-label="Flip vocabulary card for ${wordLabel}" onclick="flipCard(${w.id})" onkeydown="handleWordCardKeydown(event,${w.id})">
+      <div class="wfront">
+        <div class="word-header">
+          <div class="word-copy">
+            <div class="word-heading-line">
+              <div class="word-en">${w.word}</div>
+              ${pronunciationInline}
+            </div>
+            <div class="word-pos">${w.part_of_speech||w.pos}</div>
+            <div class="word-hint">${w.chinese_meaning||w.hint}</div>
+          </div>
+          <div class="word-actions">
+            <button type="button" class="speak-btn word-delete-btn" onclick="event.stopPropagation();deleteWord(${w.id})" aria-label="Delete ${wordLabel} from Lexicon" title="Delete">✕</button>
+          </div>
+        </div>
+        ${badges?`<div class="tag-badges">${badges}</div>`:''}
+        <div class="word-footer-row">
+          <div class="tag-dots">${dots}</div>
+          <div class="flip-hint">tap to flip →</div>
+        </div>
+      </div>
+      <div class="wback">
+        <div class="word-pos">${w.part_of_speech||w.pos}</div>
+        <div class="word-def">${w.english_definition||w.def}</div>
+        <div class="word-ex">"${w.example_sentence||w.ex}"</div>
+        ${(w.register||w.ielts_usage)?`<div class="status-note" style="margin-top:10px">${[w.register,w.ielts_usage].filter(Boolean).join(' · ')}</div>`:''}
+        ${((w.collocations||[]).length || (w.synonyms||[]).length) ? `
+          <div class="word-detail-stack">
+            ${(w.collocations||[]).length ? `
+              <div>
+                <div class="card-label" style="margin-bottom:6px">Collocations</div>
+                <div class="tag-badges">${(w.collocations||[]).map(c=>`<span class="tag-badge tag-badge-neutral">${c}</span>`).join('')}</div>
+              </div>
+            ` : ''}
+            ${(w.synonyms||[]).length ? `
+              <div>
+                <div class="card-label" style="margin-bottom:6px">Synonyms</div>
+                <div class="tag-badges">${(w.synonyms||[]).map(s=>`<span class="tag-badge tag-badge-neutral">${s}</span>`).join('')}</div>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+      </div>
+    </div>`;
+}
+
+async function renderWords() {
+  const words=(await DB.getWords(currentFilter)).map(normalizeWordRecord);
+  const searchValue=(document.getElementById('lexicon-search')?.value||'').trim().toLowerCase();
+  const resultsCopy=document.getElementById('lexicon-results-copy');
+  const filtered=searchValue
+    ? words.filter(w=>[w.word,w.chinese_meaning,w.english_definition,w.notes].join(' ').toLowerCase().includes(searchValue))
+    : words;
+  const grid=document.getElementById('word-grid');
+  const empty=document.getElementById('vocab-empty');
+  if(resultsCopy){
+    const scopeLabel=currentFilter==='all' ? 'the full confirmed shelf' : `${TAG_CFG[currentFilter]?.label || 'the current filter'} items`;
+    resultsCopy.textContent=searchValue
+      ? `Showing ${filtered.length} search result${filtered.length===1?'':'s'} within ${scopeLabel}.`
+      : `Showing ${filtered.length} confirmed entr${filtered.length===1?'y':'ies'} from ${scopeLabel}.`;
+  }
+  if(!filtered.length){
+    grid.innerHTML=''; empty.style.display='block';
+    empty.querySelector('p').innerHTML=currentFilter==='all'
+      ?'No confirmed Lexicon entries yet.<br>Use <strong>Input</strong> to build your next word set.'
+      :`No words tagged as <strong>${TAG_CFG[currentFilter]?.label}</strong>.`;
+    return;
+  }
+  empty.style.display='none';
+  grid.innerHTML=filtered.map(w=>renderWordCard(w)).join('');
+}
+
+function handleWordCardKeydown(event, id){
+  if(event.key==='Enter' || event.key===' ' || event.key==='Spacebar'){
+    event.preventDefault();
+    flipCard(id);
+  }
+}
+
+function flipCard(id){
+  const card=document.getElementById('wc-'+id);
+  if(!card) return;
+  card.classList.toggle('flipped');
+  card.setAttribute('aria-pressed', card.classList.contains('flipped') ? 'true' : 'false');
+}
+function speak(word){ const u=new SpeechSynthesisUtterance(word);u.lang='en-US';u.rate=0.9;speechSynthesis.cancel();speechSynthesis.speak(u); }
+
+async function toggleWordTag(id,tag,currentTags){
+  const tags=[...currentTags]; const i=tags.indexOf(tag);
+  i>-1?tags.splice(i,1):tags.push(tag);
+  await DB.updateWord(id,{tags}); renderWords();
+}
+async function deleteWord(id){ if(!confirm('Delete this word?'))return; await DB.deleteWord(id); renderWords(); }
+function filterWords(tag,el){ currentFilter=tag; document.querySelectorAll('#sec-vocab .pill').forEach(b=>b.classList.remove('active')); el?.classList.add('active'); renderWords(); }
+async function generateFromSmartPaste(){
+  const entry=ensureEntryBarReady(false);
+  if(!entry) return;
+  const btn=document.getElementById('smart-paste-generate-btn');
+  btn.disabled=true;
+  setDraftStatus(`Parsing Smart Paste for ${describeEntryWords(entry.words)}...`, 'progress');
+  try{
+    const smartPastePayload=parseSmartPasteJson(document.getElementById('smart-paste-input').value);
+    const data=await DB.generateVocabDraft({
+      ...entry,
+      mode:'smart_paste',
+      smart_paste_payload: smartPastePayload,
+    });
+    loadDraftGroups(normalizeDraftGroups(data));
+  }catch(error){
+    setDraftStatus(error.message, 'error');
+    alert(error.message);
+  }
+  btn.disabled=false;
+}
+
+async function generateFromManualAdd(){
+  const entry=ensureEntryBarReady();
+  if(!entry) return;
+  const btn=document.getElementById('manual-add-generate-btn');
+  btn.disabled=true;
+  setDraftStatus(`Creating manual draft for ${describeEntryWords(entry.words)}...`, 'progress');
+  try{
+    const data=await DB.generateVocabDraft({
+      ...entry,
+      mode:'manual_add',
+      manual_entry: buildManualEntryPayload(),
+    });
+    loadDraftGroups(normalizeDraftGroups(data));
+  }catch(error){
+    setDraftStatus(error.message, 'error');
+    alert(error.message);
+  }
+  btn.disabled=false;
+}
+
+async function persistDraftCardEdits(card){
+  return DB.updateVocabDraft(card.id, {
+    word: card.word,
+    part_of_speech: card.part_of_speech,
+    ielts_usage: card.ielts_usage,
+    register: card.register,
+    chinese_meaning: card.chinese_meaning,
+    english_definition: card.english_definition,
+    example_sentence: card.example_sentence,
+    collocations: card.collocations || [],
+    synonyms: card.synonyms || [],
+    notes: card.notes,
+    tags: card.tags || [],
+  });
+}
+
+async function confirmSelectedDrafts(){
+  if(!activeDraftGroup || !selectedDraftIds.length) return;
+  const btn=document.getElementById('draft-confirm-btn');
+  btn.disabled=true;
+  setDraftStatus(`Confirming ${selectedDraftIds.length} draft card(s)...`, 'progress');
+  try{
+    const completedWord=activeDraftGroup.word;
+    for(const card of activeDraftGroup.cards){
+      await persistDraftCardEdits(card);
+    }
+    await DB.confirmVocabDrafts(selectedDraftIds);
+    const nextGroup=showNextDraftGroup();
+    if(nextGroup){
+      setDraftStatus(`Saved "${completedWord}". Next draft: ${nextGroup.word}.`, 'success');
+    }else{
+      switchVocabView('lexicon', document.querySelectorAll('#sec-vocab .subtab')[1]);
+      await renderWords();
+      setDraftStatus('Selected draft cards saved to Lexicon.', 'success');
+    }
+  }catch(error){
+    setDraftStatus(error.message, 'error');
+    alert(error.message);
+  }
+  btn.disabled=false;
+}
+
+async function discardDraftCard(id){
+  try{
+    await DB.deleteVocabDraft(id);
+    if(!activeDraftGroup) return;
+    activeDraftGroup.cards=activeDraftGroup.cards.filter(card=>card.id!==id);
+    selectedDraftIds=selectedDraftIds.filter(item=>item!==id);
+    if(!activeDraftGroup.cards.length){
+      const discardedWord=activeDraftGroup.word;
+      const nextGroup=showNextDraftGroup();
+      setDraftStatus(nextGroup ? `Cleared "${discardedWord}". Next draft: ${nextGroup.word}.` : 'Draft group cleared.', 'success');
+      return;
+    }
+    renderDraftGroup(activeDraftGroup);
+    setDraftStatus('Draft card discarded.', 'success');
+  }catch(error){
+    setDraftStatus(error.message, 'error');
+    alert(error.message);
+  }
+}
+
+async function discardDraftGroup(){
+  if(!activeDraftGroup?.cards?.length){
+    clearActiveDraftGroup();
+    return;
+  }
+  const discardedWord=activeDraftGroup.word;
+  for(const card of [...activeDraftGroup.cards]){
+    await DB.deleteVocabDraft(card.id);
+  }
+  const nextGroup=showNextDraftGroup();
+  setDraftStatus(nextGroup ? `Discarded "${discardedWord}". Next draft: ${nextGroup.word}.` : 'Draft group discarded.', 'success');
+}
+
+let selTags=[];
+function openModal(){
+  selTags=[];
+  ['m-word','m-pos','m-hint','m-def','m-ex'].forEach(id=>document.getElementById(id).value='');
+  document.querySelectorAll('.tag-pick-btn').forEach(b=>{b.classList.remove('sel');b.style.background='';b.style.color='';});
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('m-word').focus();
+}
+function closeModal(){ document.getElementById('modal').classList.remove('open'); }
+function toggleTag(btn){
+  const tag=btn.dataset.tag,i=selTags.indexOf(tag);
+  const selected=i===-1;
+  if(i>-1){selTags.splice(i,1);btn.classList.remove('sel');btn.style.background='';btn.style.color='';}
+  else{selTags.push(tag);btn.classList.add('sel');btn.style.background=TAG_CFG[tag].color;btn.style.color='white';}
+  btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  btn.setAttribute('aria-label', `${btn.textContent.trim()}, ${selected ? 'selected' : 'not selected'}`);
+}
+async function saveWord(){
+  const word=document.getElementById('m-word').value.trim();
+  if(!word){alert('Please enter a word.');return;}
+  await DB.addWord({word,pos:document.getElementById('m-pos').value.trim()||'n/a',hint:document.getElementById('m-hint').value.trim()||'',def:document.getElementById('m-def').value.trim()||'',ex:document.getElementById('m-ex').value.trim()||'',tags:[...selTags]});
+  closeModal(); renderWords();
+}
+async function seedWords(){
+  const ex=await DB.getWords(); if(ex.length) return;
+  const s=[
+    {word:'eloquent',pos:'adjective',hint:'fluent and persuasive',def:'Fluent and persuasive in speaking or writing.',ex:'She gave an eloquent speech at the ceremony.',tags:['pronunciation']},
+    {word:'mitigate',pos:'verb',hint:'make something less severe',def:'To make something less severe, serious, or painful.',ex:'These measures will help mitigate the impact of climate change.',tags:['meaning']},
+    {word:'pervasive',pos:'adjective',hint:'spreading widely everywhere',def:'Spreading widely throughout an area or group of people.',ex:'Social media has had a pervasive influence on modern culture.',tags:['memory']},
+  ];
+  for(const w of s) await DB.addWord(w);
+}
+
+// LISTENING
+function switchListen(panel,el){
+  document.getElementById('listen-practice').style.display=panel==='practice'?'block':'none';
+  document.getElementById('listen-expressions').style.display=panel==='expressions'?'block':'none';
+  document.querySelectorAll('#sec-listening .subtab').forEach(b=>b.classList.remove('active'));
+  el?.classList.add('active');
+  if(panel==='expressions') renderExpressions();
+}
+let listeningDiffView='manual';
+let listeningDiffSnapshot=null;
+function renderListeningDiff(){
+  if(!listeningDiffSnapshot) return;
+  document.getElementById('diff-result').innerHTML=ListeningDiff.renderCorrectionHtml(
+    listeningDiffSnapshot.mine,
+    listeningDiffSnapshot.orig,
+    {mode:listeningDiffView}
+  );
+}
+function setListeningDiffView(view,el){
+  listeningDiffView=view==='detailed'?'detailed':'manual';
+  document.querySelectorAll('#diff-view-controls .diff-view-btn').forEach((btn)=>{
+    btn.classList.toggle('active',btn.dataset.listenView===listeningDiffView);
+  });
+  if(el) el.classList.add('active');
+  renderListeningDiff();
+}
+function compareDictation(){
+  const mine=document.getElementById('my-dictation').value.trim();
+  const orig=document.getElementById('orig-transcript').value.trim();
+  if(!mine||!orig){alert('Please fill in both columns first.');return;}
+  listeningDiffSnapshot={mine,orig};
+  listeningDiffView='manual';
+  document.getElementById('diff-view-controls').style.display='flex';
+  setListeningDiffView('manual');
+  document.getElementById('expr-capture').style.display='block';
+}
+function saveSession(){ if(!document.getElementById('my-dictation').value.trim()){alert('Write your dictation first.');return;} alert('Session noted! Save any useful phrases below.'); }
+async function saveExpression(){
+  const phrase=document.getElementById('expr-phrase').value.trim();
+  if(!phrase){alert('Please enter a phrase.');return;}
+  await DB.addExpression({phrase,type:document.getElementById('expr-type').value,note:document.getElementById('expr-note').value.trim()});
+  document.getElementById('expr-phrase').value=''; document.getElementById('expr-note').value='';
+  alert(`"${phrase}" saved!`);
+}
+let exprFilter='all';
+function filterExpr(type,el){ exprFilter=type; document.querySelectorAll('#listen-expressions .pill').forEach(b=>b.classList.remove('active')); el?.classList.add('active'); renderExpressions(); }
+async function renderExpressions(){
+  const exprs=await DB.getExpressions(exprFilter);
+  const list=document.getElementById('expr-list'),empty=document.getElementById('expr-empty');
+  if(!exprs.length){list.innerHTML='';empty.style.display='block';return;}
+  empty.style.display='none';
+  list.innerHTML=exprs.map(e=>`
+    <div class="expr-item">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="expr-phrase">${e.phrase}</div>
+          <div class="expr-note">${e.note||''}</div>
+          <div class="expr-meta"><span class="expr-tag">${e.type}</span><span class="expr-tag">${(e.added||'').slice(0,10)}</span></div>
+        </div>
+        <div style="display:flex;gap:4px">
+          <button class="speak-btn" onclick="speak('${e.phrase.replace(/'/g,"\\'")}')">🔊</button>
+          <button class="btn-ghost" onclick="delExpr(${e.id})">✕</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+async function delExpr(id){ await DB.deleteExpr(id); renderExpressions(); }
+
+// READING
+const readingState = {
+  material: null,
+  annotations: [],
+  activeAnnotationId: null,
+  editingAnnotationId: null,
+  pendingSelection: null,
+  noteDraft: '',
+  statusMessage: '',
+  popoverMode: null,
+  popoverX: 0,
+  popoverY: 0,
+  popoverAnchorTop: 0,
+  popoverAnchorBottom: 0,
+};
+let readingRailPlacementFrame = 0;
+let readingMaterialContextToken = 0;
+let readingSelectionUpdateTimer = 0;
+
+function escapeHtml(value){
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&':'&amp;',
+    '<':'&lt;',
+    '>':'&gt;',
+    '"':'&quot;',
+    "'":'&#39;',
+  }[char]));
+}
+
+function clamp(value, min, max){
+  return Math.min(max, Math.max(min, value));
+}
+
+function clearBrowserSelection(){
+  window.getSelection()?.removeAllRanges();
+}
+
+function beginReadingMaterialContext(){
+  readingMaterialContextToken += 1;
+  return readingMaterialContextToken;
+}
+
+function isActiveReadingMaterialContext(contextToken, materialId){
+  return (
+    contextToken === readingMaterialContextToken &&
+    Number(readingState.material?.id) === Number(materialId)
+  );
+}
+
+function syncReadingAnnotations(annotations){
+  readingState.annotations=ReadingAnnotations.assignAnnotationNumbers(annotations || []);
+}
+
+function resetReadingSelectionState(){
+  readingState.pendingSelection=null;
+  readingState.noteDraft='';
+  clearBrowserSelection();
+}
+
+function closeReadingPopover({ clearSelection=true, clearActive=false }={}){
+  if(clearSelection) resetReadingSelectionState();
+  readingState.popoverMode=null;
+  readingState.editingAnnotationId=null;
+  if(clearActive) readingState.activeAnnotationId=null;
+  renderReadingPopover();
+}
+
+function getReadingAnnotation(id){
+  return readingState.annotations.find(annotation => annotation.id===id) || null;
+}
+
+function getReadingAnnotationElement(id){
+  return document.querySelector(`[data-reader-annotation-id="${id}"]`);
+}
+
+function getReadingPopoverPosition(rect){
+  return {
+    x: rect.left + (rect.width / 2),
+    y: rect.bottom + 14,
+    anchorTop: rect.top,
+    anchorBottom: rect.bottom,
+  };
+}
+
+function positionReadingPopoverForAnnotation(annotationId){
+  const anchor=getReadingAnnotationElement(annotationId);
+  if(!anchor) return false;
+  const { x, y, anchorTop, anchorBottom }=getReadingPopoverPosition(anchor.getBoundingClientRect());
+  readingState.popoverX=x;
+  readingState.popoverY=y;
+  readingState.popoverAnchorTop=anchorTop;
+  readingState.popoverAnchorBottom=anchorBottom;
+  return true;
+}
+
+function placeReadingPopoverInViewport(popover){
+  const viewportMargin=16;
+  const gap=12;
+  const popoverRect=popover.getBoundingClientRect();
+  const halfWidth=Math.ceil(popoverRect.width / 2);
+  const x=clamp(readingState.popoverX, viewportMargin + halfWidth, window.innerWidth - viewportMargin - halfWidth);
+  const belowSpace=window.innerHeight - viewportMargin - (readingState.popoverAnchorBottom + gap);
+  const aboveSpace=(readingState.popoverAnchorTop - gap) - viewportMargin;
+  const useBelow=belowSpace >= popoverRect.height || belowSpace >= aboveSpace;
+
+  popover.style.left=`${x}px`;
+  if(useBelow){
+    popover.style.top=`${Math.max(viewportMargin, readingState.popoverAnchorBottom + gap)}px`;
+    popover.style.transform='translate(-50%, 0)';
+    return;
+  }
+
+  popover.style.top=`${Math.min(window.innerHeight - viewportMargin, readingState.popoverAnchorTop - gap)}px`;
+  popover.style.transform='translate(-50%, -100%)';
+}
+
+function renderReadingPopover(){
+  const popover=document.getElementById('reading-popover');
+  if(!popover) return;
+  const annotation=getReadingAnnotation(readingState.activeAnnotationId);
+  const selectionMode=readingState.popoverMode==='action' || readingState.popoverMode==='create';
+  const annotationMode=readingState.popoverMode==='annotation' || readingState.popoverMode==='edit';
+  if(
+    !readingState.material ||
+    !readingState.popoverMode ||
+    (selectionMode && !readingState.pendingSelection) ||
+    (annotationMode && !annotation) ||
+    (annotationMode && !positionReadingPopoverForAnnotation(readingState.activeAnnotationId))
+  ){
+    popover.hidden=true;
+    popover.innerHTML='';
+    return;
+  }
+  popover.hidden=false;
+  if(readingState.popoverMode==='action'){
+    popover.innerHTML='<button type="button" class="btn btn-dark reading-popover-action" onclick="openAddNoteForm()">Add note</button>';
+    placeReadingPopoverInViewport(popover);
+    return;
+  }
+  if(readingState.popoverMode==='annotation'){
+    popover.innerHTML=`
+      <div class="reading-popover-context">Note ${annotation.annotation_number}</div>
+      <div class="reading-popover-note">${escapeHtml(annotation.note || '')}</div>
+      <div class="reading-popover-actions">
+        <button type="button" class="btn btn-outline" onclick="startEditingAnnotation(${annotation.id})">Edit</button>
+        <button type="button" class="btn btn-primary" onclick="deleteAnnotation(${annotation.id})">Delete</button>
+      </div>`;
+    placeReadingPopoverInViewport(popover);
+    return;
+  }
+  if(readingState.popoverMode==='edit'){
+    popover.innerHTML=`
+      <div class="reading-popover-context">Edit note ${annotation.annotation_number}</div>
+      <textarea id="annotation-edit-${annotation.id}">${escapeHtml(annotation.note || '')}</textarea>
+      <div class="reading-popover-actions">
+        <button type="button" class="btn btn-outline" onclick="cancelEditingAnnotation()">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="saveEditedAnnotation(${annotation.id})">Save</button>
+      </div>`;
+    placeReadingPopoverInViewport(popover);
+    requestAnimationFrame(() => document.getElementById(`annotation-edit-${annotation.id}`)?.focus());
+    return;
+  }
+  popover.innerHTML=`
+    <div class="reading-popover-context">New note</div>
+    <textarea id="reading-note-input" placeholder="Write a note..." oninput="readingState.noteDraft=this.value">${escapeHtml(readingState.noteDraft)}</textarea>
+    <div class="reading-popover-actions">
+      <button type="button" class="btn btn-outline" onclick="cancelAddNote()">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="saveSelectedAnnotation()">Save</button>
+    </div>`;
+  placeReadingPopoverInViewport(popover);
+  requestAnimationFrame(() => document.getElementById('reading-note-input')?.focus());
+}
+
+function renderAnnotationRail(targetId, annotations){
+  const rail=document.getElementById(targetId);
+  if(!rail) return;
+  rail.classList.remove('is-positioned');
+  rail.style.minHeight='';
+  if(!annotations.length){
+    rail.innerHTML=`<div class="reading-rail-empty">${escapeHtml(ReadingAnnotations.getRailEmptyStateMessage(readingState.annotations.length, !!readingState.material))}</div>`;
+    return;
+  }
+  rail.innerHTML=annotations.map(annotation => `
+    <div class="reading-note-slot${annotation.id===readingState.activeAnnotationId?' is-active':''}" data-rail-annotation-id="${annotation.id}">
+      <button type="button" class="reading-note-chip" onclick="openAnnotation(${annotation.id}, true)" aria-label="Open note ${annotation.annotation_number}: ${escapeHtml(annotation.note || 'Empty note')}">
+        <span class="reading-note-number">${annotation.annotation_number}</span>
+        <span class="reading-note-body">${escapeHtml(annotation.note || '')}</span>
+      </button>
+    </div>`).join('');
+}
+
+function handleReaderAnnotationKeydown(event, id){
+  if(event.key==='Enter' || event.key===' ' || event.key==='Spacebar'){
+    event.preventDefault();
+    openAnnotation(id);
+  }
+}
+
+function renderReadingBody(){
+  const body=document.getElementById('reading-body');
+  if(!body) return;
+  if(!readingState.material){
+    body.textContent=readingState.statusMessage || ReadingAnnotations.getReadingBodyText(readingState.material);
+    return;
+  }
+  const segments=ReadingAnnotations.buildAnnotationSegments(ReadingAnnotations.getReadingBodyText(readingState.material), readingState.annotations);
+  body.innerHTML=segments.map(segment => {
+    if(!segment.annotation) return escapeHtml(segment.text);
+    const isActive=segment.annotation.id===readingState.activeAnnotationId ? ' is-active' : '';
+    return `<mark class="reader-annotation${isActive}" role="button" tabindex="0" data-reader-annotation-id="${segment.annotation.id}" onclick="openAnnotation(${segment.annotation.id})" onkeydown="handleReaderAnnotationKeydown(event, ${segment.annotation.id})" aria-label="Open note ${segment.annotation.annotation_number} for ${escapeHtml(segment.text)}"><span class="reader-annotation-text">${escapeHtml(segment.text)}</span><span class="reader-annotation-marker" data-number="${segment.annotation.annotation_number}" aria-hidden="true"></span></mark>`;
+  }).join('');
+}
+
+function renderReadingChrome(){
+  const copy=document.getElementById('reading-page-copy');
+  if(!copy) return;
+  copy.textContent=readingState.statusMessage || '';
+}
+
+function applyReadingRailPlacements(){
+  const stage=document.getElementById('reading-stage');
+  const page=document.getElementById('reading-page');
+  if(!stage || !page) return;
+  const leftRail=document.getElementById('reading-rail-left');
+  const rightRail=document.getElementById('reading-rail-right');
+  if(!leftRail || !rightRail) return;
+
+  [leftRail, rightRail].forEach((rail) => {
+    rail.classList.remove('is-positioned');
+    rail.style.minHeight='';
+    rail.querySelectorAll('.reading-note-slot').forEach((slot) => {
+      slot.style.top='';
+    });
+  });
+
+  if(!readingState.material || !readingState.annotations.length) return;
+
+  const stageRect=stage.getBoundingClientRect();
+  const pageHeight=Math.ceil(page.offsetHeight);
+  const rails=ReadingAnnotations.distributeNumberedAnnotations(readingState.annotations);
+
+  [
+    { key:'left', rail:leftRail, annotations:rails.left },
+    { key:'right', rail:rightRail, annotations:rails.right },
+  ].forEach(({ rail, annotations }) => {
+    if(!annotations.length) return;
+    const measuredItems=annotations.map((annotation) => {
+      const anchor=getReadingAnnotationElement(annotation.id);
+      const note=rail.querySelector(`[data-rail-annotation-id="${annotation.id}"]`);
+      if(!anchor || !note) return null;
+      const anchorRect=anchor.getBoundingClientRect();
+      const height=note.offsetHeight;
+      if(!anchorRect.height || !height) return null;
+      return {
+        id: annotation.id,
+        anchor_top: Math.max(0, anchorRect.top - stageRect.top),
+        height,
+      };
+    }).filter(Boolean);
+
+    const placed=ReadingAnnotations.placeRailNotes(measuredItems, { gap: 14 });
+    const shouldStack=ReadingAnnotations.shouldUseStackedRailLayout(
+      {
+        noteCount: annotations.length,
+        measuredCount: measuredItems.length,
+        positions: placed.map((item) => ({ anchor_top: item.top, height: item.height })),
+      },
+      window.innerWidth
+    );
+    if(shouldStack) return;
+
+    rail.classList.add('is-positioned');
+    rail.style.minHeight=`${Math.max(pageHeight, ...placed.map((item) => item.top + item.height + 16))}px`;
+    placed.forEach((item) => {
+      rail.querySelector(`[data-rail-annotation-id="${item.id}"]`)?.style.setProperty('top', `${item.top}px`);
+    });
+  });
+}
+
+function requestReadingRailPlacement(){
+  if(readingRailPlacementFrame) cancelAnimationFrame(readingRailPlacementFrame);
+  readingRailPlacementFrame=requestAnimationFrame(() => {
+    readingRailPlacementFrame=0;
+    applyReadingRailPlacements();
+  });
+}
+
+function renderReadingViewer(){
+  renderReadingChrome();
+  renderReadingBody();
+  const rails=ReadingAnnotations.distributeNumberedAnnotations(readingState.annotations);
+  renderAnnotationRail('reading-rail-left', rails.left);
+  renderAnnotationRail('reading-rail-right', rails.right);
+  renderReadingPopover();
+  requestReadingRailPlacement();
+}
+
+function focusReadingAnnotation(id, shouldScroll=false){
+  const anchor=getReadingAnnotationElement(id);
+  if(!anchor) return;
+  if(shouldScroll) anchor.scrollIntoView({ block:'center', behavior:'smooth' });
+  anchor.focus({ preventScroll: true });
+  requestAnimationFrame(() => renderReadingPopover());
+  if(shouldScroll) window.setTimeout(() => renderReadingPopover(), 180);
+}
+
+function openAnnotation(id, shouldScroll=false){
+  resetReadingSelectionState();
+  readingState.activeAnnotationId=id;
+  readingState.editingAnnotationId=null;
+  readingState.popoverMode='annotation';
+  renderReadingViewer();
+  focusReadingAnnotation(id, shouldScroll);
+}
+
+function openAddNoteForm(){
+  readingState.noteDraft='';
+  readingState.popoverMode='create';
+  clearBrowserSelection();
+  renderReadingPopover();
+}
+
+function cancelAddNote(){
+  closeReadingPopover({ clearSelection: true });
+}
+
+async function saveSelectedAnnotation(){
+  if(!readingState.material || !readingState.pendingSelection) return;
+  const materialId=readingState.material.id;
+  const contextToken=readingMaterialContextToken;
+  const pendingSelection={...readingState.pendingSelection};
+  const note=(document.getElementById('reading-note-input')?.value || readingState.noteDraft).trim();
+  if(!note){ alert('Note cannot be empty.'); return; }
+  if(ReadingAnnotations.hasAnnotationOverlap(readingState.annotations, pendingSelection)){
+    closeReadingPopover({ clearSelection: true });
+    alert('That selection overlaps an existing note.');
+    return;
+  }
+  try{
+    const created=await DB.addMaterialAnnotation(materialId, { ...pendingSelection, note });
+    if(!isActiveReadingMaterialContext(contextToken, materialId)) return;
+    syncReadingAnnotations([...readingState.annotations, created]);
+    readingState.activeAnnotationId=created.id;
+    readingState.editingAnnotationId=null;
+    readingState.popoverMode='annotation';
+    resetReadingSelectionState();
+    renderReadingViewer();
+    focusReadingAnnotation(created.id, true);
+  }catch(error){
+    alert(error.message || 'Could not save note.');
+  }
+}
+
+function startEditingAnnotation(id){
+  readingState.activeAnnotationId=id;
+  readingState.editingAnnotationId=id;
+  readingState.popoverMode='edit';
+  renderReadingPopover();
+}
+
+function cancelEditingAnnotation(){
+  readingState.editingAnnotationId=null;
+  readingState.popoverMode='annotation';
+  renderReadingPopover();
+}
+
+async function saveEditedAnnotation(id){
+  if(!readingState.material) return;
+  const materialId=readingState.material.id;
+  const contextToken=readingMaterialContextToken;
+  const note=(document.getElementById(`annotation-edit-${id}`)?.value || '').trim();
+  if(!note){ alert('Note cannot be empty.'); return; }
+  try{
+    const updated=await DB.updateAnnotation(id, {note});
+    if(!isActiveReadingMaterialContext(contextToken, materialId)) return;
+    syncReadingAnnotations(readingState.annotations.map(annotation => annotation.id===id ? updated : annotation));
+    readingState.activeAnnotationId=id;
+    readingState.editingAnnotationId=null;
+    readingState.popoverMode='annotation';
+    renderReadingViewer();
+  }catch(error){
+    alert(error.message || 'Could not update note.');
+  }
+}
+
+async function deleteAnnotation(id){
+  if(!confirm('Delete this note?')) return;
+  if(!readingState.material) return;
+  const materialId=readingState.material.id;
+  const contextToken=readingMaterialContextToken;
+  try{
+    await DB.deleteAnnotation(id);
+    if(!isActiveReadingMaterialContext(contextToken, materialId)) return;
+    syncReadingAnnotations(readingState.annotations.filter(annotation => annotation.id!==id));
+    if(readingState.activeAnnotationId===id) readingState.activeAnnotationId=null;
+    if(readingState.editingAnnotationId===id) readingState.editingAnnotationId=null;
+    closeReadingPopover({ clearSelection: true });
+    renderReadingViewer();
+  }catch(error){
+    alert(error.message || 'Could not delete note.');
+  }
+}
+
+function getReadingRangeText(range){
+  if(!range) return '';
+  const fragment=range.cloneContents();
+  fragment.querySelectorAll?.('.reader-annotation-marker').forEach((marker) => marker.remove());
+  return fragment.textContent || '';
+}
+
+function getReadingSelectionDetails(){
+  const root=document.getElementById('reading-body');
+  const selection=window.getSelection();
+  if(!root || !selection || selection.rangeCount===0 || selection.isCollapsed) return null;
+  const range=selection.getRangeAt(0);
+  const common=range.commonAncestorContainer;
+  if(common!==root && !root.contains(common)) return null;
+  const probe=document.createRange();
+  probe.selectNodeContents(root);
+  probe.setEnd(range.startContainer, range.startOffset);
+  const rawText=getReadingRangeText(range);
+  const leadingWhitespace=(rawText.match(/^\s*/)?.[0] || '').length;
+  const trailingWhitespace=(rawText.match(/\s*$/)?.[0] || '').length;
+  const selectedText=rawText.slice(leadingWhitespace, rawText.length-trailingWhitespace);
+  if(!selectedText) return null;
+  const startOffset=getReadingRangeText(probe).length + leadingWhitespace;
+  const endOffset=startOffset + selectedText.length;
+  const rect=range.getBoundingClientRect();
+  if(!rect.width && !rect.height) return null;
+  return {
+    range: {
+      selected_text: selectedText,
+      start_offset: startOffset,
+      end_offset: endOffset,
+    },
+    x: rect.left + (rect.width/2),
+    y: rect.bottom + 10,
+    anchorTop: rect.top,
+    anchorBottom: rect.bottom,
+  };
+}
+
+function updateReadingSelectionPopover(){
+  if(!readingState.material || readingState.popoverMode==='create' || readingState.popoverMode==='edit') return;
+  const details=getReadingSelectionDetails();
+  if(!details || ReadingAnnotations.hasAnnotationOverlap(readingState.annotations, details.range)){
+    if(readingState.popoverMode==='action'){
+      closeReadingPopover({ clearSelection: true });
+    }
+    return;
+  }
+  readingState.activeAnnotationId=null;
+  readingState.editingAnnotationId=null;
+  readingState.pendingSelection=details.range;
+  readingState.popoverMode='action';
+  readingState.popoverX=details.x;
+  readingState.popoverY=details.y;
+  readingState.popoverAnchorTop=details.anchorTop;
+  readingState.popoverAnchorBottom=details.anchorBottom;
+  renderReadingPopover();
+}
+
+function scheduleReadingSelectionPopoverUpdate(){
+  window.clearTimeout(readingSelectionUpdateTimer);
+  readingSelectionUpdateTimer=window.setTimeout(updateReadingSelectionPopover, 0);
+}
+
+function bindReadingEvents(){
+  const body=document.getElementById('reading-body');
+  if(!body || body.dataset.bound==='true') return;
+  body.dataset.bound='true';
+  ['mouseup','keyup','touchend'].forEach(eventName => {
+    document.addEventListener(eventName, scheduleReadingSelectionPopoverUpdate);
+  });
+  document.addEventListener('mousedown', event => {
+    const popover=document.getElementById('reading-popover');
+    if(popover?.contains(event.target)) return;
+    if(event.target.closest('[data-reader-annotation-id]') || event.target.closest('.reading-note-chip')) return;
+    if(!event.target.closest('#read-viewer')){
+      closeReadingPopover({ clearSelection: true, clearActive: true });
+      return;
+    }
+    if(readingState.popoverMode==='action' || readingState.popoverMode==='create'){
+      closeReadingPopover({ clearSelection: true, clearActive: false });
+      return;
+    }
+    if(readingState.popoverMode==='annotation' || readingState.popoverMode==='edit'){
+      closeReadingPopover({ clearSelection: false, clearActive: true });
+      renderReadingViewer();
+    }
+  });
+  window.addEventListener('resize', () => {
+    requestReadingRailPlacement();
+    if(readingState.popoverMode==='action' || readingState.popoverMode==='create'){
+      closeReadingPopover({ clearSelection: true, clearActive: false });
+    }else{
+      renderReadingPopover();
+    }
+  });
+  window.addEventListener('scroll', () => {
+    if(readingState.popoverMode==='annotation' || readingState.popoverMode==='edit'){
+      renderReadingPopover();
+    }
+  });
+}
+
+function switchRead(panel,el){
+  document.getElementById('read-library').style.display=panel==='library'?'block':'none';
+  document.getElementById('read-viewer').style.display=panel==='viewer'?'block':'none';
+  const tabs=document.querySelectorAll('#sec-reading .subtab');
+  tabs.forEach(b=>b.classList.remove('active'));
+  if(el) el.classList.add('active');
+  else tabs[panel==='library'?0:1]?.classList.add('active');
+  if(panel==='library') closeReadingPopover({ clearSelection: true, clearActive: true });
+  if(panel==='viewer') renderReadingViewer();
+}
+function handleUpload(e){
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=async ev=>{ await DB.addMaterial({name:file.name,content:ev.target.result}); renderMaterials(); };
+  reader.readAsText(file);
+}
+async function renderMaterials(){
+  const mats=await DB.getMaterials();
+  const list=document.getElementById('material-list'),empty=document.getElementById('material-empty');
+  if(!mats.length){list.innerHTML='';empty.style.display='block';return;}
+  empty.style.display='none';
+  list.innerHTML=mats.map(m=>`
+    <div class="material-row">
+      <div>
+        <div style="font-size:14px;font-weight:500">${m.name}</div>
+        <div style="font-size:11px;color:var(--muted)">${((m.size||0)/1024).toFixed(1)} KB · ${(m.added||'').slice(0,10)}</div>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-outline" style="padding:6px 14px;font-size:12px" onclick="openMaterial(${m.id})">Read →</button>
+        <button class="btn-ghost" onclick="delMaterial(${m.id})">✕</button>
+      </div>
+    </div>`).join('');
+}
+async function openMaterial(id){
+  const contextToken=beginReadingMaterialContext();
+  try{
+    const material=await DB.getMaterial(id);
+    if(contextToken!==readingMaterialContextToken || Number(material?.id) !== Number(id)) return;
+    let annotations=[];
+    let annotationLoadWarning='';
+    try{
+      annotations=await DB.getMaterialAnnotations(id);
+    }catch{
+      if(contextToken!==readingMaterialContextToken) return;
+      annotations=[];
+      annotationLoadWarning='Notes could not be loaded right now. The material is open and you can keep reading.';
+    }
+    if(contextToken!==readingMaterialContextToken || Number(material?.id) !== Number(id)) return;
+    readingState.material=material;
+    readingState.statusMessage=annotationLoadWarning;
+    syncReadingAnnotations(annotations);
+    readingState.activeAnnotationId=null;
+    readingState.editingAnnotationId=null;
+    closeReadingPopover({ clearSelection: true, clearActive: true });
+    document.getElementById('read-title').textContent=material.name;
+    renderReadingViewer();
+    switchRead('viewer',null);
+  }catch(error){
+    if(contextToken!==readingMaterialContextToken) return;
+    readingState.material=null;
+    readingState.statusMessage='Could not open this material right now. Return to Library and try again.';
+    syncReadingAnnotations([]);
+    readingState.activeAnnotationId=null;
+    readingState.editingAnnotationId=null;
+    closeReadingPopover({ clearSelection: true, clearActive: true });
+    document.getElementById('read-title').textContent='Reader unavailable';
+    renderReadingViewer();
+    switchRead('viewer',null);
+  }
+}
+async function pickWord(word){
+  if(!word||word.length<2) return;
+  document.getElementById('entry-word').value=word;
+  switchVocabView('input', document.querySelectorAll('#sec-vocab .subtab')[0]);
+  document.getElementById('entry-word').focus();
+  setDraftStatus(`Ready to build a draft group for "${word}".`, 'idle');
+}
+async function delMaterial(id){
+  if(!confirm('Delete this material?')) return;
+  const deletingCurrent=Number(readingState.material?.id)===Number(id);
+  const contextToken=deletingCurrent ? beginReadingMaterialContext() : readingMaterialContextToken;
+  await DB.deleteMaterial(id);
+  const nextReadingState=ReadingAnnotations.getReadingStateAfterMaterialDelete(readingState, id);
+  if(deletingCurrent && contextToken===readingMaterialContextToken && nextReadingState!==readingState){
+    Object.assign(readingState, nextReadingState);
+    readingState.statusMessage='';
+    closeReadingPopover({ clearSelection: true, clearActive: true });
+    document.getElementById('read-title').textContent='';
+    renderReadingViewer();
+  }
+  renderMaterials();
+}
+
+// WRITING
+let currentTask=2;
+let writingImages=[];
+let activeWritingSubmissionId=null;
+let activeWritingImageSrc='';
+let activeWritingEssayPage='writing';
+let editingWritingModelEssayId=null;
+let editingWritingImprovementId=null;
+let writingRevisionRailPlacementFrame=null;
+let writingRevisionState={
+  submission:null,
+  revisions:[],
+  activeRevisionId:null,
+  pendingSelection:null,
+  undoStack:[],
+};
+let writingRevisionCache={};
+const WRITING_TYPES={
+  1:['bar chart','line chart','pie chart','table','diagram','map','Mixed Charts'],
+  2:['double question','Agree/disagree','discuss both views + give opinions','Problems/solutions','advantages/disadvantages + give opinions'],
+};
+const writingDrafts={
+  1:{sourceNote:'',questionPrompt:'',questionType:'bar chart'},
+  2:{sourceNote:'',questionPrompt:'',questionType:'double question'},
+};
+function saveWritingDraft(){
+  const draft=writingDrafts[currentTask];
+  if(!draft) return;
+  draft.sourceNote=document.getElementById('source-note')?.value||'';
+  draft.questionPrompt=document.getElementById('question-prompt')?.value||'';
+  draft.questionType=document.getElementById('question-type')?.value||WRITING_TYPES[currentTask]?.[0]||'';
+}
+function restoreWritingDraft(){
+  const draft=writingDrafts[currentTask]||{};
+  const sourceInput=document.getElementById('source-note');
+  const promptInput=document.getElementById('question-prompt');
+  const typeSelect=document.getElementById('question-type');
+  if(sourceInput) sourceInput.value=draft.sourceNote||'';
+  if(promptInput) promptInput.value=draft.questionPrompt||'';
+  if(typeSelect) document.getElementById('question-type').value=draft.questionType||WRITING_TYPES[currentTask]?.[0]||'';
+}
+function setTask(n){
+  const taskChanged=n!==currentTask;
+  saveWritingDraft();
+  currentTask=n;
+  document.getElementById('t1btn').className='btn '+(n===1?'btn-primary':'btn-dark');
+  document.getElementById('t2btn').className='btn '+(n===2?'btn-primary':'btn-dark');
+  document.getElementById('essay-label').textContent='Writing';
+  document.getElementById('writing-meta-grid').classList.toggle('is-task-2', n===2);
+  document.getElementById('writing-image-upload').classList.toggle('is-visible', n===1);
+  if(taskChanged){
+    writingImages=[];
+    const input=document.getElementById('task-image-input');
+    if(input) input.value='';
+    renderWritingImages();
+  }
+  renderWritingTypes();
+  restoreWritingDraft();
+}
+function renderWritingTypes(){
+  const select=document.getElementById('question-type');
+  if(!select) return;
+  select.innerHTML=(WRITING_TYPES[currentTask]||[]).map(type=>`<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`).join('');
+}
+function renderWritingImages(){
+  const shell=document.getElementById('writing-prompt-shell');
+  const preview=document.getElementById('writing-image-preview');
+  const status=document.getElementById('writing-file-status');
+  if(!shell || !preview) return;
+  shell.classList.toggle('has-images', currentTask===1 && writingImages.length>0);
+  preview.innerHTML=writingImages.map((src,index)=>`<img src="${escapeHtml(src)}" alt="Task 1 image ${index+1}">`).join('');
+  if(status) status.textContent=writingImages.length?`${writingImages.length} image${writingImages.length>1?'s':''} selected`:'No images selected';
+}
+function handleWritingImages(files){
+  const selected=[...(files||[])].slice(0,2);
+  if(!selected.length){ writingImages=[]; renderWritingImages(); return; }
+  Promise.all(selected.map(file=>new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=reject;
+    reader.readAsDataURL(file);
+  }))).then(images=>{
+    writingImages=images;
+    renderWritingImages();
+  }).catch(()=>{
+    writingImages=[];
+    renderWritingImages();
+    alert('Could not load those images.');
+  });
+}
+function updateWCount(){ const n=document.getElementById('essay-input').value.trim().split(/\s+/).filter(Boolean).length; document.getElementById('wcount').textContent=n+' words'; }
+function switchWrite(panel,el){
+  document.getElementById('write-practice').style.display=panel==='practice'?'block':'none';
+  document.getElementById('write-history').style.display=panel==='history'?'block':'none';
+  document.getElementById('writing-revision-mode').style.display='none';
+  document.getElementById('sub-list').style.display='block';
+  document.getElementById('sub-empty').style.display='block';
+  document.querySelectorAll('#sec-writing .subtab').forEach(b=>b.classList.remove('active'));
+  el?.classList.add('active');
+  if(panel==='history') renderSubmissions();
+}
+function toggleWritingSubmission(id){
+  activeWritingSubmissionId=activeWritingSubmissionId===id?null:id;
+  activeWritingEssayPage='writing';
+  editingWritingModelEssayId=null;
+  editingWritingImprovementId=null;
+  renderSubmissions();
+}
+function showWritingImage(src){
+  activeWritingImageSrc=src||'';
+  renderSubmissions();
+}
+function switchWritingEssayPage(page){
+  activeWritingEssayPage=page==='model'?'model':'writing';
+  renderSubmissions();
+}
+function editWritingModelEssay(id){
+  editingWritingModelEssayId=Number(id);
+  activeWritingEssayPage='model';
+  renderSubmissions();
+}
+function editWritingImprovement(id){
+  editingWritingImprovementId=Number(id);
+  renderSubmissions();
+}
+async function deleteWritingSubmission(id){
+  if(!confirm('Delete this submission?')) return;
+  await DB.deleteSubmission(id);
+  if(activeWritingSubmissionId===id) activeWritingSubmissionId=null;
+  if(activeWritingImageSrc) activeWritingImageSrc='';
+  renderSubmissions();
+}
+async function saveWritingImprovement(id){
+  const s=(await DB.getSubmissions()).find(item=>Number(item.id)===Number(id));
+  if(!s) return;
+  const input=document.getElementById(`writing-improvement-${Number(id)}`);
+  const nextImprovement=input?.value||'';
+  await DB.updateSubmission(id,{scores:{...s.scores,improvements:nextImprovement}});
+  editingWritingImprovementId=null;
+  renderSubmissions();
+}
+async function saveWritingModelEssay(id){
+  const s=(await DB.getSubmissions()).find(item=>Number(item.id)===Number(id));
+  if(!s) return;
+  const input=document.getElementById(`writing-model-essay-${Number(id)}`);
+  const nextModelEssay=input?.value||'';
+  await DB.updateSubmission(id,{scores:{...s.scores,model_essay:nextModelEssay}});
+  editingWritingModelEssayId=null;
+  renderSubmissions();
+}
+function getWritingInsertionOffset(){
+  const pending=writingRevisionState.pendingSelection;
+  if(!pending || pending.start_offset!==pending.end_offset) return null;
+  return pending.start_offset;
+}
+function renderWritingTextWithCaret(text,startOffset,caretOffset){
+  const value=String(text||'');
+  const offset=Number(caretOffset);
+  if(!Number.isInteger(offset) || offset<startOffset || offset>startOffset+value.length){
+    return escapeHtml(value);
+  }
+  const local=offset-startOffset;
+  return `${escapeHtml(value.slice(0,local))}<span class="writing-revision-caret" aria-label="Insert position"></span>${escapeHtml(value.slice(local))}`;
+}
+function renderWritingRevisionSegments(essay,revisions,{showCaret=false}={}){
+  const segments=WritingRevisions.buildWritingRevisionSegments(essay||'', revisions||[]);
+  const caretOffset=showCaret?getWritingInsertionOffset():null;
+  let sourceOffset=0;
+  let caretRendered=false;
+  return segments.map(segment=>{
+    const sourceLength=segment.type==='insert'?0:String(segment.text||'').length;
+    const startOffset=sourceOffset;
+    const canRenderCaret=segment.type!=='insert';
+    const text=canRenderCaret?renderWritingTextWithCaret(segment.text||'',startOffset,caretRendered?null:caretOffset):escapeHtml(segment.text||'');
+    const noteMarker=segment.revision?.note && segment.revision?.annotation_number
+      ? `<sup class="writing-revision-comment-marker">${escapeHtml(segment.revision.annotation_number)}</sup>`
+      : '';
+    const commentMarker=segment.endsComment && segment.commentRevision?.annotation_number
+      ? `<sup class="writing-revision-comment-marker">${escapeHtml(segment.commentRevision.annotation_number)}</sup>`
+      : '';
+    const noteClass=(segment.commentRevision || segment.revision?.note)?' writing-revision-comment':'';
+    const noteId=segment.commentRevision?.id || (segment.revision?.note ? segment.revision?.id : null);
+    const noteAttr=noteId?` data-writing-note-id="${Number(noteId)||0}"`:'';
+    if(canRenderCaret && caretOffset!==null && caretOffset>=startOffset && caretOffset<=startOffset+sourceLength) caretRendered=true;
+    sourceOffset+=sourceLength;
+    if(segment.type==='delete') return `<span class="writing-revision-delete${noteClass}" data-writing-revision-id="${Number(segment.revision?.id)||0}"${noteAttr}>${text}${commentMarker || (segment.revision?.revision_type==='delete'?noteMarker:'')}</span>`;
+    if(segment.type==='insert') return `<span class="writing-revision-insert${noteClass}" data-writing-revision-id="${Number(segment.revision?.id)||0}"${noteAttr}>${escapeHtml(segment.text||'')}${commentMarker || noteMarker}</span>`;
+    if(segment.type==='comment'){
+      const number=segment.revision?.annotation_number||'';
+      return `<span class="writing-revision-comment" data-writing-revision-id="${Number(segment.revision?.id)||0}" data-writing-note-id="${Number(segment.revision?.id)||0}">${text}${segment.endsComment?`<sup class="writing-revision-comment-marker">${escapeHtml(number)}</sup>`:''}</span>`;
+    }
+    return text;
+  }).join('') + (showCaret && caretOffset===String(essay||'').length && !caretRendered?'<span class="writing-revision-caret" aria-label="Insert position"></span>':'');
+}
+function renderWritingRevisionRails(revisions,editable=false){
+  const rails=WritingRevisions.distributeWritingRevisionNotesAcrossRails(revisions||[]);
+  const renderRail=(items)=>items.length?items.map(revision=>`
+    <div class="writing-revision-note-chip" data-writing-revision-id="${Number(revision.id)}" data-writing-note-id="${Number(revision.id)}">
+      <div class="writing-revision-note-head">
+        <span>Note ${escapeHtml(revision.annotation_number)}</span>
+        ${editable?`<button class="btn-ghost" onclick="deleteWritingRevision(${Number(revision.id)})">Delete</button>`:''}
+      </div>
+      <div>${escapeHtml(revision.note||'')}</div>
+    </div>`).join(''):`<div class="writing-revision-empty">No notes</div>`;
+  return {left:renderRail(rails.left),right:renderRail(rails.right)};
+}
+function applyWritingRevisionRailPlacements(){
+  document.querySelectorAll('.writing-revision-stage').forEach(stage=>{
+    const page=stage.querySelector('.writing-revision-page');
+    const rails=[stage.querySelector('[data-writing-rail="left"]'),stage.querySelector('[data-writing-rail="right"]')].filter(Boolean);
+    rails.forEach(rail=>{
+      rail.classList.remove('is-positioned');
+      rail.style.minHeight='';
+      rail.querySelectorAll('.writing-revision-note-chip').forEach(chip=>{ chip.style.top=''; });
+    });
+    if(!page || !rails.length || !window.ReadingAnnotations) return;
+    const stageRect=stage.getBoundingClientRect();
+    const pageHeight=Math.ceil(page.offsetHeight);
+    rails.forEach(rail=>{
+      const chips=[...rail.querySelectorAll('.writing-revision-note-chip')];
+      if(!chips.length) return;
+      const measuredItems=chips.map(chip=>{
+        const id=chip.getAttribute('data-writing-note-id');
+        const anchor=page.querySelector(`[data-writing-note-id="${id}"]`) || page.querySelector(`[data-writing-revision-id="${id}"]`);
+        if(!anchor) return null;
+        const anchorRect=anchor.getBoundingClientRect();
+        const height=chip.offsetHeight;
+        if(!anchorRect.height || !height) return null;
+        return { id, anchor_top: Math.max(0, anchorRect.top-stageRect.top), height };
+      }).filter(Boolean);
+      const placed=ReadingAnnotations.placeRailNotes(measuredItems,{gap:14});
+      const shouldStack=ReadingAnnotations.shouldUseStackedRailLayout({
+        noteCount:chips.length,
+        measuredCount:measuredItems.length,
+        positions:placed.map(item=>({anchor_top:item.top,height:item.height})),
+      },window.innerWidth);
+      if(shouldStack) return;
+      rail.classList.add('is-positioned');
+      rail.style.minHeight=`${Math.max(pageHeight,...placed.map(item=>item.top+item.height+16))}px`;
+      placed.forEach(item=>{
+        rail.querySelector(`[data-writing-note-id="${item.id}"]`)?.style.setProperty('top',`${item.top}px`);
+      });
+    });
+  });
+}
+function requestWritingRevisionRailPlacement(){
+  if(writingRevisionRailPlacementFrame) cancelAnimationFrame(writingRevisionRailPlacementFrame);
+  writingRevisionRailPlacementFrame=requestAnimationFrame(()=>{
+    writingRevisionRailPlacementFrame=null;
+    applyWritingRevisionRailPlacements();
+  });
+}
+async function updateWritingRevisionNote(revision,note){
+  const updated=await DB.updateWritingRevision(revision.id,{note});
+  writingRevisionState.revisions=writingRevisionState.revisions.map(item=>Number(item.id)===Number(updated.id)?updated:item);
+  if(writingRevisionState.submission) writingRevisionCache[writingRevisionState.submission.id]=writingRevisionState.revisions;
+  renderWritingRevisionMode();
+}
+function getWritingRevisionRangeText(range){
+  if(!range) return '';
+  const fragment=range.cloneContents();
+  fragment.querySelectorAll?.('.writing-revision-insert,.writing-revision-comment-marker').forEach(node=>node.remove());
+  return fragment.textContent || '';
+}
+function getWritingRevisionSelectionDetails({allowCollapsed=false}={}){
+  const root=document.getElementById('writing-revision-page');
+  const selection=window.getSelection();
+  if(!root || !selection || selection.rangeCount===0) return null;
+  if(selection.isCollapsed && !allowCollapsed) return null;
+  const range=selection.getRangeAt(0);
+  const common=range.commonAncestorContainer;
+  if(common!==root && !root.contains(common)) return null;
+  const probe=document.createRange();
+  probe.selectNodeContents(root);
+  probe.setEnd(range.startContainer, range.startOffset);
+  const rawText=getWritingRevisionRangeText(range);
+  const leadingWhitespace=(rawText.match(/^\s*/)?.[0] || '').length;
+  const trailingWhitespace=(rawText.match(/\s*$/)?.[0] || '').length;
+  const selectedText=rawText.slice(leadingWhitespace, rawText.length-trailingWhitespace);
+  const startOffset=getWritingRevisionRangeText(probe).length + leadingWhitespace;
+  const endOffset=startOffset + selectedText.length;
+  if(!allowCollapsed && !selectedText) return null;
+  return {selected_text:selectedText,start_offset:startOffset,end_offset:endOffset};
+}
+function rememberWritingRevisionSelection(){
+  const selection=getWritingRevisionSelectionDetails({allowCollapsed:true});
+  if(selection && (selection.selected_text || selection.start_offset===selection.end_offset)){
+    writingRevisionState.pendingSelection=selection;
+  }
+}
+function getWritingRevisionOffsetFromPoint(event){
+  const root=document.getElementById('writing-revision-page');
+  if(!root || !event) return null;
+  let range=null;
+  if(document.caretRangeFromPoint){
+    range=document.caretRangeFromPoint(event.clientX,event.clientY);
+  }else if(document.caretPositionFromPoint){
+    const position=document.caretPositionFromPoint(event.clientX,event.clientY);
+    if(position){
+      range=document.createRange();
+      range.setStart(position.offsetNode, position.offset);
+      range.collapse(true);
+    }
+  }
+  if(!range) return null;
+  const node=range.startContainer;
+  if(node!==root && !root.contains(node)) return null;
+  const probe=document.createRange();
+  probe.selectNodeContents(root);
+  probe.setEnd(range.startContainer, range.startOffset);
+  return getWritingRevisionRangeText(probe).length;
+}
+function rememberWritingRevisionInsertionPoint(event){
+  const selection=window.getSelection();
+  if(selection && !selection.isCollapsed){
+    rememberWritingRevisionSelection();
+    return;
+  }
+  const offset=getWritingRevisionOffsetFromPoint(event);
+  if(offset===null) return;
+  writingRevisionState.pendingSelection={selected_text:'',start_offset:offset,end_offset:offset};
+  renderWritingRevisionMode();
+}
+function getStoredWritingRevisionSelection({allowCollapsed=false}={}){
+  const current=getWritingRevisionSelectionDetails({allowCollapsed});
+  if(current && (allowCollapsed || current.selected_text)) {
+    writingRevisionState.pendingSelection=current;
+    return current;
+  }
+  const stored=writingRevisionState.pendingSelection;
+  if(!stored) return null;
+  if(!allowCollapsed && !stored.selected_text) return null;
+  return stored;
+}
+function findWritingRevisionAtRange(range){
+  if(!range) return null;
+  const start=Number(range.start_offset);
+  const end=Number(range.end_offset);
+  if(!Number.isInteger(start) || !Number.isInteger(end)) return null;
+  const revisions=[...(writingRevisionState.revisions||[])].reverse();
+  return revisions.find(revision=>{
+    if(revision.revision_type==='insert'){
+      return revision.start_offset>=start && revision.start_offset<=end;
+    }
+    if(start===end){
+      return revision.start_offset<=start && revision.end_offset>=start;
+    }
+    return revision.start_offset<=end && revision.end_offset>=start;
+  }) || null;
+}
+function getWritingRevisionUndoTargetId(){
+  const current=getStoredWritingRevisionSelection({allowCollapsed:true});
+  const revision=findWritingRevisionAtRange(current);
+  if(revision) return revision.id;
+  return writingRevisionState.undoStack?.[writingRevisionState.undoStack.length-1] || null;
+}
+async function openWritingRevisionMode(id){
+  const submissions=await DB.getSubmissions();
+  const submission=submissions.find(item=>Number(item.id)===Number(id));
+  if(!submission) return;
+  const revisions=await DB.getWritingRevisions(id);
+  writingRevisionState={submission,revisions,activeRevisionId:null,pendingSelection:null,undoStack:[]};
+  writingRevisionCache[id]=revisions;
+  document.getElementById('sub-list').style.display='none';
+  document.getElementById('sub-empty').style.display='none';
+  document.getElementById('writing-revision-mode').style.display='block';
+  renderWritingRevisionMode();
+}
+function closeWritingRevisionMode(){
+  writingRevisionState={submission:null,revisions:[],activeRevisionId:null,pendingSelection:null,undoStack:[]};
+  document.getElementById('writing-revision-mode').style.display='none';
+  document.getElementById('sub-list').style.display='block';
+  renderSubmissions();
+}
+function renderWritingRevisionMode(){
+  const host=document.getElementById('writing-revision-mode');
+  const s=writingRevisionState.submission;
+  if(!host || !s){ return; }
+  const question=s.scores?.question_prompt || s.topic || '';
+  const images=Array.isArray(s.scores?.images)?s.scores.images:[];
+  const rails=renderWritingRevisionRails(writingRevisionState.revisions,true);
+  host.innerHTML=`
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
+        <div>
+          <div class="card-label">Revision mode</div>
+          <div style="font-family:var(--serif);font-size:1.35rem">Task ${escapeHtml(s.task)} · ${escapeHtml(s.scores?.question_type||'Writing')}</div>
+        </div>
+        <button class="btn btn-outline" onclick="closeWritingRevisionMode()">Back</button>
+      </div>
+      <div class="writing-revision-context">
+        ${question?`<div class="writing-detail-block">${escapeHtml(question)}</div>`:''}
+        ${images.length?`<div>${images.map((src,index)=>`<img src="${escapeHtml(src)}" alt="Task image ${index+1}">`).join('')}</div>`:''}
+      </div>
+      <div class="writing-revision-toolbar" onmousedown="event.preventDefault()">
+        <button class="btn btn-outline" onclick="createWritingReplaceRevision()">Replace</button>
+        <button class="btn btn-outline" onclick="createWritingDeleteRevision()">Delete</button>
+        <button class="btn btn-outline" onclick="createWritingInsertRevision()">Insert</button>
+        <button class="btn btn-outline" onclick="createWritingCommentRevision()">Comment</button>
+        <button class="btn btn-outline" onclick="undoWritingRevision()" ${writingRevisionState.undoStack.length?'':'disabled'}>Undo</button>
+        <button class="btn btn-primary" onclick="closeWritingRevisionMode()">Save</button>
+      </div>
+      <div class="writing-revision-stage">
+        <aside class="writing-revision-rail" data-writing-rail="left">${rails.left}</aside>
+        <div class="writing-revision-page" id="writing-revision-page" tabindex="0" onclick="rememberWritingRevisionInsertionPoint(event)" onmouseup="rememberWritingRevisionSelection()" onkeyup="rememberWritingRevisionSelection()">${renderWritingRevisionSegments(s.essay||'', writingRevisionState.revisions,{showCaret:true})}</div>
+        <aside class="writing-revision-rail" data-writing-rail="right">${rails.right}</aside>
+      </div>
+    </div>`;
+  requestWritingRevisionRailPlacement();
+}
+async function createWritingRevision(payload){
+  const s=writingRevisionState.submission;
+  if(!s) return;
+  try{
+    const created=await DB.addWritingRevision(s.id,payload);
+    writingRevisionState.revisions=[...writingRevisionState.revisions,created];
+    writingRevisionState.undoStack=[...(writingRevisionState.undoStack||[]),created.id];
+    writingRevisionCache[s.id]=writingRevisionState.revisions;
+    window.getSelection()?.removeAllRanges();
+    renderWritingRevisionMode();
+  }catch(error){
+    alert(error.message || 'Could not save revision.');
+  }
+}
+function createWritingReplaceRevision(){
+  const range=getStoredWritingRevisionSelection();
+  if(!range){ alert('Select text to replace.'); return; }
+  const replacement=prompt('Replacement text');
+  if(replacement===null) return;
+  if(!replacement.trim()){ alert('Replacement text cannot be empty.'); return; }
+  createWritingRevision({...range,revision_type:'replace',replacement_text:replacement.trim()});
+}
+function createWritingDeleteRevision(){
+  const range=getStoredWritingRevisionSelection();
+  if(!range){ alert('Select text to delete.'); return; }
+  createWritingRevision({...range,revision_type:'delete'});
+}
+function createWritingInsertRevision(){
+  const range=getStoredWritingRevisionSelection({allowCollapsed:true});
+  if(!range){ alert('Place the cursor or select nearby text for the insertion point.'); return; }
+  const insertion=prompt('Inserted text');
+  if(insertion===null) return;
+  if(!insertion.trim()){ alert('Inserted text cannot be empty.'); return; }
+  const offset=range.selected_text ? range.end_offset : range.start_offset;
+  createWritingRevision({revision_type:'insert',selected_text:'',replacement_text:insertion.trim(),start_offset:offset,end_offset:offset});
+}
+function createWritingCommentRevision(){
+  const range=getStoredWritingRevisionSelection();
+  if(!range){ alert('Select text to comment on.'); return; }
+  const note=prompt('Comment');
+  if(note===null) return;
+  if(!note.trim()){ alert('Comment cannot be empty.'); return; }
+  createWritingRevision({...range,revision_type:'comment',note:note.trim()});
+}
+async function undoWritingRevision(){
+  const targetId=getWritingRevisionUndoTargetId();
+  if(!targetId) return;
+  try{
+    await DB.deleteWritingRevision(targetId);
+    writingRevisionState.undoStack=(writingRevisionState.undoStack||[]).filter(revisionId=>Number(revisionId)!==Number(targetId));
+    writingRevisionState.revisions=writingRevisionState.revisions.filter(revision=>Number(revision.id)!==Number(targetId));
+    if(writingRevisionState.submission) writingRevisionCache[writingRevisionState.submission.id]=writingRevisionState.revisions;
+    renderWritingRevisionMode();
+  }catch(error){
+    alert(error.message || 'Could not undo revision.');
+  }
+}
+async function deleteWritingRevision(id){
+  if(!confirm('Delete this revision?')) return;
+  try{
+    const revision=writingRevisionState.revisions.find(item=>Number(item.id)===Number(id));
+    if(revision && revision.revision_type!=='comment' && revision.note){
+      await DB.updateWritingRevision(id,{note:''});
+      writingRevisionState.revisions=writingRevisionState.revisions.map(item=>Number(item.id)===Number(id)?{...item,note:''}:item);
+      if(writingRevisionState.submission) writingRevisionCache[writingRevisionState.submission.id]=writingRevisionState.revisions;
+      renderWritingRevisionMode();
+      return;
+    }
+    await DB.deleteWritingRevision(id);
+    writingRevisionState.revisions=writingRevisionState.revisions.filter(revision=>Number(revision.id)!==Number(id));
+    writingRevisionState.undoStack=(writingRevisionState.undoStack||[]).filter(revisionId=>Number(revisionId)!==Number(id));
+    if(writingRevisionState.submission) writingRevisionCache[writingRevisionState.submission.id]=writingRevisionState.revisions;
+    renderWritingRevisionMode();
+  }catch(error){
+    alert(error.message || 'Could not delete revision.');
+  }
+}
+async function submitEssay(){
+  saveWritingDraft();
+  const essay=document.getElementById('essay-input').value.trim();
+  const sourceNote=document.getElementById('source-note').value.trim();
+  const questionType=document.getElementById('question-type').value;
+  const questionPrompt=document.getElementById('question-prompt').value.trim();
+  const improvementNote=document.getElementById('improvement-note').value.trim();
+  const modelEssay=document.getElementById('model-essay-input').value.trim();
+  const estimatedScore=document.getElementById('estimated-score').value.trim();
+  if(!essay||essay.split(/\s+/).length<30){alert('Please write more before submitting.');return;}
+  const btn=document.getElementById('submit-btn'),area=document.getElementById('feedback-area');
+  btn.disabled=true;
+  area.innerHTML=`<div class="loading"><div class="dots"><span></span><span></span><span></span></div> Saving your submission…</div>`;
+  try{
+    const result={
+      overall:estimatedScore,
+      improvements:improvementNote,
+      question_type:questionType,
+      source_note:sourceNote,
+      question_prompt:questionPrompt,
+      model_essay:modelEssay,
+      images:currentTask===1?writingImages:[],
+    };
+    const topic=[questionType,sourceNote,questionPrompt].filter(Boolean).join(' · ');
+    await DB.addSubmission({task:currentTask,topic,essay,scores:result});
+    area.innerHTML=`
+      <div class="card" style="margin-top:1rem">
+        <div class="card-label">Submission saved</div>
+        <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:1rem">
+          <div>
+            <div style="font-size:13px;color:var(--muted)">Task ${currentTask} · ${escapeHtml(questionType)}</div>
+            ${sourceNote?`<div style="font-size:13px;line-height:1.6;margin-top:6px">${escapeHtml(sourceNote)}</div>`:''}
+            ${questionPrompt?`<div style="font-size:13px;line-height:1.6;margin-top:6px">${escapeHtml(questionPrompt)}</div>`:''}
+          </div>
+          ${estimatedScore?`<div style="text-align:right"><span style="font-family:var(--serif);font-size:2.2rem;font-weight:700;color:var(--accent)">${escapeHtml(estimatedScore)}</span><div style="font-size:12px;color:var(--muted)">Estimated score</div></div>`:''}
+        </div>
+        ${currentTask===1&&writingImages.length?`<div class="writing-image-preview" style="margin-bottom:1rem">${writingImages.map((src,index)=>`<img src="${escapeHtml(src)}" alt="Task 1 image ${index+1}">`).join('')}</div>`:''}
+        ${improvementNote?`<div style="font-size:14px;line-height:1.8"><strong>To improve:</strong> ${escapeHtml(improvementNote)}</div>`:''}
+      </div>`;
+  }catch(e){
+    area.innerHTML=`<div class="card" style="color:var(--accent)">Could not save this submission. Please make sure the local server is running.</div>`;
+  }
+  btn.disabled=false;
+}
+async function renderSubmissions(){
+  const subs=await DB.getSubmissions();
+  const list=document.getElementById('sub-list'),empty=document.getElementById('sub-empty');
+  if(!subs.length){list.innerHTML='';empty.style.display='block';return;}
+  empty.style.display='none';
+  const revisionEntries=await Promise.all(subs.map(async s=>{
+    try{
+      const revisions=await DB.getWritingRevisions(s.id);
+      return [s.id,revisions];
+    }catch{
+      return [s.id,writingRevisionCache[s.id]||[]];
+    }
+  }));
+  writingRevisionCache=Object.fromEntries(revisionEntries);
+  list.innerHTML=subs.map(s=>{
+    const score=s.scores?.overall;
+    const questionType=s.scores?.question_type;
+    const improvement=s.scores?.improvements;
+    const modelEssay=s.scores?.model_essay || '';
+    const question=s.scores?.question_prompt || s.topic || '';
+    const source=s.scores?.source_note || '';
+    const images=Array.isArray(s.scores?.images)?s.scores.images:[];
+    const revisions=writingRevisionCache[s.id]||[];
+    const revisionRails=renderWritingRevisionRails(revisions,false);
+    const isOpen=activeWritingSubmissionId===s.id;
+    const isEditingModelEssay=editingWritingModelEssayId===Number(s.id);
+    const isEditingImprovement=editingWritingImprovementId===Number(s.id);
+    const hasCriteria=['task_achievement','coherence_cohesion','lexical_resource','grammatical_range'].some(key=>s.scores?.[key]);
+    return `
+      <div class="card" style="margin-bottom:.8rem">
+        <div class="writing-submission-summary" onclick="toggleWritingSubmission(${Number(s.id)})">
+          <span class="writing-summary-cell">Task ${escapeHtml(s.task)}</span>
+          <span class="writing-summary-cell">${escapeHtml(questionType||'')}</span>
+          <span class="writing-summary-cell writing-summary-muted">${escapeHtml(source||'')}</span>
+          <span class="writing-summary-cell writing-summary-score">${escapeHtml(score||'')}</span>
+          <span class="writing-summary-cell writing-summary-muted">${escapeHtml((s.date||'').slice(0,10))}</span>
+          <button class="btn-ghost writing-delete-btn" onclick="event.stopPropagation();deleteWritingSubmission(${Number(s.id)})">×</button>
+        </div>
+            ${isOpen?`
+              <div class="writing-submission-detail">
+                <div class="writing-detail-question">
+                  <div class="writing-detail-label">Question</div>
+                  <div class="writing-detail-block">${escapeHtml(question)}</div>
+                </div>
+                ${images.length?`<div class="writing-detail-image">${images.map((src,index)=>`<button class="btn btn-outline" style="margin-right:8px;margin-bottom:8px" onclick="event.stopPropagation();showWritingImage('${escapeHtml(src)}')">View image ${index+1}</button>`).join('')}${activeWritingImageSrc?`<img src="${escapeHtml(activeWritingImageSrc)}" alt="Task image">`:''}</div>`:''}
+                <div class="writing-detail-essay">
+                  <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:5px">
+                    <div class="writing-essay-tabs" onclick="event.stopPropagation()">
+                      <button class="writing-essay-tab ${activeWritingEssayPage==='writing'?'active':''}" onclick="switchWritingEssayPage('writing')">My writing</button>
+                      <button class="writing-essay-tab ${activeWritingEssayPage==='model'?'active':''}" onclick="switchWritingEssayPage('model')">Model essay</button>
+                    </div>
+                    ${activeWritingEssayPage==='model'?'':`<button class="btn btn-outline" onclick="event.stopPropagation();openWritingRevisionMode(${Number(s.id)})">Revise</button>`}
+                  </div>
+                  ${activeWritingEssayPage==='model'
+                    ? isEditingModelEssay
+                      ? `<textarea id="writing-model-essay-${Number(s.id)}" style="min-height:220px" placeholder="Add a model essay">${escapeHtml(modelEssay)}</textarea>
+                      <div style="display:flex;justify-content:flex-end;margin-top:8px">
+                        <button class="btn btn-outline" onclick="saveWritingModelEssay(${Number(s.id)})">Save model essay</button>
+                      </div>`
+                      : `<div class="writing-detail-block">${modelEssay?escapeHtml(modelEssay):'<span style="color:var(--muted)">No model essay yet.</span>'}</div>
+                      <div style="display:flex;justify-content:flex-end;margin-top:8px">
+                        <button class="btn btn-outline" onclick="editWritingModelEssay(${Number(s.id)})">${modelEssay?'Edit model essay':'Add model essay'}</button>
+                      </div>`
+                        : revisions.length?`
+                        <div class="writing-revision-stage">
+                          <aside class="writing-revision-rail" data-writing-rail="left">${revisionRails.left}</aside>
+                          <div class="writing-revision-page">${renderWritingRevisionSegments(s.essay||'', revisions)}</div>
+                          <aside class="writing-revision-rail" data-writing-rail="right">${revisionRails.right}</aside>
+                        </div>`:`<div class="writing-detail-block">${escapeHtml(s.essay||'')}</div>`}
+                </div>
+            <div class="writing-detail-improvement">
+              <div class="writing-detail-label">Improvement suggestion</div>
+              ${isEditingImprovement?`
+                <textarea id="writing-improvement-${Number(s.id)}" style="min-height:110px">${escapeHtml(improvement||'')}</textarea>
+                <div style="display:flex;justify-content:flex-end;margin-top:8px">
+                  <button class="btn btn-outline" onclick="saveWritingImprovement(${Number(s.id)})">Save suggestion</button>
+                </div>`
+                : `<div class="writing-detail-block">${improvement?escapeHtml(improvement):'<span style="color:var(--muted)">No suggestion yet.</span>'}</div>
+                <div style="display:flex;justify-content:flex-end;margin-top:8px">
+                  <button class="btn btn-outline" onclick="editWritingImprovement(${Number(s.id)})">Edit suggestion</button>
+                </div>`}
+            </div>
+          </div>`:''}
+        ${hasCriteria?`
+          <div class="score-grid" style="gap:6px">
+            <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${escapeHtml(s.scores?.task_achievement)}</div><div class="score-lbl">Task</div></div>
+            <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${escapeHtml(s.scores?.coherence_cohesion)}</div><div class="score-lbl">Coherence</div></div>
+            <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${escapeHtml(s.scores?.lexical_resource)}</div><div class="score-lbl">Lexical</div></div>
+            <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${escapeHtml(s.scores?.grammatical_range)}</div><div class="score-lbl">Grammar</div></div>
+          </div>`:''}
+          </div>`;
+      }).join('');
+      requestWritingRevisionRailPlacement();
+    }
+
+// INIT
+    window.addEventListener('resize', requestWritingRevisionRailPlacement);
+    async function init(){ bindReadingEvents(); await seedWords(); renderWords(); renderWritingTypes(); }
+init();
+</script>
+</body>
+</html>

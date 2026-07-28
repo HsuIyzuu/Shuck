@@ -1,0 +1,69 @@
+#!/bin/sh
+
+set -eu
+
+PROJECT_DIR="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
+EXPECTED_NODE_VERSION="$(cat "$PROJECT_DIR/.nvmrc")"
+NODE_DIR="$HOME/.nvm/versions/node/v$EXPECTED_NODE_VERSION/bin"
+NODE_BIN="$NODE_DIR/node"
+NPM_BIN="$NODE_DIR/npm"
+APP_URL="http://localhost:3000"
+APP_PORT="3000"
+LOG_FILE="/tmp/shuck-server.log"
+
+if [ ! -x "$NODE_BIN" ]; then
+  echo "Shuck launcher error: Node v$EXPECTED_NODE_VERSION was not found at $NODE_BIN"
+  echo "Install it with: nvm install $EXPECTED_NODE_VERSION && nvm use"
+  exit 1
+fi
+
+if command -v lsof >/dev/null 2>&1; then
+  EXISTING_PID="$(lsof -tiTCP:$APP_PORT -sTCP:LISTEN 2>/dev/null | head -n 1 || true)"
+  if [ -n "$EXISTING_PID" ]; then
+    echo "Stopping existing process on port $APP_PORT (PID $EXISTING_PID)..."
+    kill "$EXISTING_PID" 2>/dev/null || true
+    sleep 1
+  fi
+fi
+
+echo "Starting Shuck with $("$NODE_BIN" -v)..."
+nohup "$NODE_BIN" server.js >"$LOG_FILE" 2>&1 &
+SERVER_PID=$!
+
+cleanup_on_fail() {
+  kill "$SERVER_PID" 2>/dev/null || true
+}
+
+READY=0
+COUNT=0
+while [ "$COUNT" -lt 40 ]; do
+  if curl -fsS "$APP_URL" >/dev/null 2>&1; then
+    READY=1
+    break
+  fi
+  sleep 0.25
+  COUNT=$((COUNT + 1))
+done
+
+if [ "$READY" -ne 1 ]; then
+  echo "Shuck launcher error: server did not become ready at $APP_URL"
+  echo "Recent log output:"
+  tail -n 20 "$LOG_FILE" 2>/dev/null || true
+  cleanup_on_fail
+  exit 1
+fi
+
+echo "Shuck is running at $APP_URL"
+
+if command -v open >/dev/null 2>&1; then
+  if ! open "$APP_URL"; then
+    echo "Browser could not be opened automatically. Open this URL manually:"
+    echo "$APP_URL"
+  fi
+else
+  echo "Browser launcher not found. Open this URL manually:"
+  echo "$APP_URL"
+fi
+
+echo "Server PID: $SERVER_PID"
+echo "Log file: $LOG_FILE"
