@@ -172,8 +172,11 @@ Artifact metadata includes:
 - exact worksheet name;
 - normalized-key algorithm version;
 - source workbook SHA-256;
-- row count and A/B/C counts;
-- generation timestamp.
+- row count and A/B/C counts.
+
+Wall-clock generation time is not stored in the deterministic artifact.
+Operational logs may record it separately. Two consecutive generations from
+the same workbook and importer version must produce byte-identical output.
 
 A fixture-based test regenerates a small representative artifact and compares
 it byte-for-byte with the expected output.
@@ -217,10 +220,27 @@ deleting or collapsing them.
 
 The target base corpus is therefore 3,856 cards in both a clean local database
 and a clean D1 database. Before production import, export the existing D1 word
-inventory through the application API and compare it with the target source
-keys. If D1 contains production-only cards, stop and report them for explicit
-retention/mapping approval; do not delete or silently produce divergent base
-content.
+inventory through the currently deployed application API. Because the legacy
+API does not expose `source_key`, this preflight compares normalized word text
+and a stable content fingerprint built from part of speech, meaning,
+definition, and example. If D1 contains production-only cards, stop and report
+them for explicit retention/mapping approval; do not delete or silently produce
+divergent base content.
+
+Preflight generates a deterministic reconciliation SQL phase for the current
+production snapshot:
+
+1. An unambiguous existing row with a null `source_key` is adopted by assigning
+   the matching target key.
+2. Existing `strike` senses are matched by stable content fingerprint. Missing
+   target senses remain available for the later insert phase.
+3. Any other ambiguous same-word match aborts generation before deployment.
+4. Reconciliation updates include the expected current ID, normalized word,
+   and fingerprint in their WHERE conditions so a changed production snapshot
+   fails safely instead of adopting the wrong row.
+
+A production-like D1 fixture with a matching null-key row must complete without
+row growth.
 
 ## Local and Sites synchronization model
 
@@ -258,15 +278,29 @@ failures must roll back all local changes.
 D1 schema changes use an immutable Drizzle migration. The normalized corpus is
 compiled into deterministic SQL upserts split into migration files of no more
 than 250 records each so every statement stays well below SQLite/D1 binding and
-payload limits. The upserts key on `source_key` and update only importer-owned
-content columns; they never update tags/mastery, pronunciation relationships,
-or creation timestamps.
+payload limits. Before those upserts run, the generated reconciliation phase
+adopts pre-existing null-key rows as defined above. The upserts then key on
+`source_key` and update only importer-owned content columns; they never update
+tags/mastery, pronunciation relationships, or creation timestamps.
+
+A separate one-time tag-normalization migration removes only
+`pronunciation`, `meaning`, and `memory` from JSON tag arrays in both adopted
+and otherwise preserved rows. It retains `mastered` and every unrelated/custom
+tag. Corpus upserts remain forbidden from otherwise updating tags. D1 tests
+include:
+
+```text
+["mastered", "memory", "custom"] -> ["mastered", "custom"]
+```
 
 Sites applies those immutable migrations while saving/deploying the version.
 The migration files themselves are one-shot, while their generated upsert SQL
 must be idempotent when executed twice in the local D1 verification database.
-Before deployment, a preflight compares the production API inventory with the
-target artifact. After deployment, a vocabulary statistics endpoint reports
+Before the implementation commit is finalized, the preflight compares the
+legacy production API inventory with the target artifact and generates the
+reconciliation migration. The exact preflight snapshot and generated migration
+are committed and pushed with the deployable source. After deployment, a
+vocabulary statistics endpoint reports
 total and per-level counts; representative record requests verify content and
 mastery preservation. Save the preflight and post-deploy summaries in the task
 output/log.
@@ -333,6 +367,26 @@ next page through the existing results surface. Acceptance checks assert no
 more than 60 card nodes after initial load and responsive filter/search
 interaction against the full corpus.
 
+The paginated response retains the existing envelope and returns:
+
+```json
+{
+  "ok": true,
+  "data": {
+    "items": [],
+    "next_cursor": null
+  }
+}
+```
+
+Rows use stable `ORDER BY lower(word) ASC, id ASC`. The opaque cursor encodes
+the complete last-seen sort tuple plus a fingerprint of the normalized search
+and filters. Reusing a cursor with different query parameters returns HTTP 400.
+Search is case-insensitive across word, Chinese meaning, English definition,
+notes, topic, sentence pattern, learning action, collocations, and synonyms.
+The local Express and Worker/D1 implementations must pass the same contract
+tests.
+
 Before deployment, run the existing local and Sites test suites, inspect a
 representative A, B, and C card at desktop and mobile widths, validate database
 counts, and confirm a second import produces zero new rows.
@@ -349,8 +403,10 @@ counts, and confirm a second import produces zero new rows.
 6. Generate and verify the chunked D1 data migrations.
 7. Create and restore-check the local backup, then import the local database.
 8. Run complete local verification and inspect representative cards.
-9. Commit and push the implementation to GitHub.
-10. Run production inventory preflight.
+9. Run production inventory preflight and generate the guarded reconciliation
+   migration.
+10. Commit and push the exact implementation and generated migrations to
+    GitHub.
 11. Save and deploy a Sites version with the D1 schema/data migrations.
 12. Verify production counts, representative records, mastery persistence, and
     idempotency.
