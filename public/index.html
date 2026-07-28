@@ -670,8 +670,13 @@ select { border-radius: 20px; cursor: pointer; }
 .writing-detail-block { background: var(--cream); padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
 .writing-detail-label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 500; margin-bottom: 5px; }
 .writing-detail-image img { display: block; width: 100%; height: auto; margin-top: 8px; }
+.writing-essay-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 20px; background: var(--cream); }
+.writing-essay-tab { border: none; border-radius: 18px; padding: 5px 12px; font-family: var(--sans); font-size: 12px; color: var(--muted); background: transparent; cursor: pointer; }
+.writing-essay-tab.active { background: var(--ink); color: var(--paper); }
 .writing-revision-stage { display: grid; grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) minmax(120px, 190px); gap: 14px; align-items: start; margin-top: 1rem; }
 .writing-revision-rail { display: grid; gap: 10px; }
+.writing-revision-rail.is-positioned { display: block; position: relative; }
+.writing-revision-rail.is-positioned .writing-revision-note-chip { position: absolute; left: 0; right: 0; }
 .writing-revision-page { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.15rem 1.2rem; min-height: 280px; font-size: 14px; line-height: 2; white-space: pre-wrap; outline: none; }
 .writing-revision-toolbar { position: sticky; top: 76px; z-index: 30; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); }
 .writing-revision-delete { background: transparent; color: #9b2f20; text-decoration: line-through; padding: 1px 2px; border-radius: 0; }
@@ -1165,6 +1170,10 @@ select { border-radius: 20px; cursor: pointer; }
     <div class="card">
       <div class="card-label" id="essay-label">Writing</div>
       <textarea id="essay-input" style="min-height:260px" placeholder="Start writing here…" oninput="updateWCount()"></textarea>
+      <div style="margin-top:1rem">
+        <label class="form-label">Model essay</label>
+        <textarea id="model-essay-input" style="min-height:180px" placeholder="Optional model essay"></textarea>
+      </div>
       <div style="margin-top:1rem">
         <label class="form-label">Improvement suggestion</label>
         <textarea id="improvement-note" style="min-height:120px" placeholder="Add feedback, next revision focus, or teacher comments"></textarea>
@@ -2694,6 +2703,10 @@ let currentTask=2;
 let writingImages=[];
 let activeWritingSubmissionId=null;
 let activeWritingImageSrc='';
+let activeWritingEssayPage='writing';
+let editingWritingModelEssayId=null;
+let editingWritingImprovementId=null;
+let writingRevisionRailPlacementFrame=null;
 let writingRevisionState={
   submission:null,
   revisions:[],
@@ -2788,10 +2801,26 @@ function switchWrite(panel,el){
 }
 function toggleWritingSubmission(id){
   activeWritingSubmissionId=activeWritingSubmissionId===id?null:id;
+  activeWritingEssayPage='writing';
+  editingWritingModelEssayId=null;
+  editingWritingImprovementId=null;
   renderSubmissions();
 }
 function showWritingImage(src){
   activeWritingImageSrc=src||'';
+  renderSubmissions();
+}
+function switchWritingEssayPage(page){
+  activeWritingEssayPage=page==='model'?'model':'writing';
+  renderSubmissions();
+}
+function editWritingModelEssay(id){
+  editingWritingModelEssayId=Number(id);
+  activeWritingEssayPage='model';
+  renderSubmissions();
+}
+function editWritingImprovement(id){
+  editingWritingImprovementId=Number(id);
   renderSubmissions();
 }
 async function deleteWritingSubmission(id){
@@ -2807,6 +2836,16 @@ async function saveWritingImprovement(id){
   const input=document.getElementById(`writing-improvement-${Number(id)}`);
   const nextImprovement=input?.value||'';
   await DB.updateSubmission(id,{scores:{...s.scores,improvements:nextImprovement}});
+  editingWritingImprovementId=null;
+  renderSubmissions();
+}
+async function saveWritingModelEssay(id){
+  const s=(await DB.getSubmissions()).find(item=>Number(item.id)===Number(id));
+  if(!s) return;
+  const input=document.getElementById(`writing-model-essay-${Number(id)}`);
+  const nextModelEssay=input?.value||'';
+  await DB.updateSubmission(id,{scores:{...s.scores,model_essay:nextModelEssay}});
+  editingWritingModelEssayId=null;
   renderSubmissions();
 }
 function getWritingInsertionOffset(){
@@ -2836,13 +2875,19 @@ function renderWritingRevisionSegments(essay,revisions,{showCaret=false}={}){
     const noteMarker=segment.revision?.note && segment.revision?.annotation_number
       ? `<sup class="writing-revision-comment-marker">${escapeHtml(segment.revision.annotation_number)}</sup>`
       : '';
+    const commentMarker=segment.endsComment && segment.commentRevision?.annotation_number
+      ? `<sup class="writing-revision-comment-marker">${escapeHtml(segment.commentRevision.annotation_number)}</sup>`
+      : '';
+    const noteClass=(segment.commentRevision || segment.revision?.note)?' writing-revision-comment':'';
+    const noteId=segment.commentRevision?.id || (segment.revision?.note ? segment.revision?.id : null);
+    const noteAttr=noteId?` data-writing-note-id="${Number(noteId)||0}"`:'';
     if(canRenderCaret && caretOffset!==null && caretOffset>=startOffset && caretOffset<=startOffset+sourceLength) caretRendered=true;
     sourceOffset+=sourceLength;
-    if(segment.type==='delete') return `<span class="writing-revision-delete" data-writing-revision-id="${Number(segment.revision?.id)||0}">${text}${segment.revision?.revision_type==='delete'?noteMarker:''}</span>`;
-    if(segment.type==='insert') return `<span class="writing-revision-insert" data-writing-revision-id="${Number(segment.revision?.id)||0}">${escapeHtml(segment.text||'')}${noteMarker}</span>`;
+    if(segment.type==='delete') return `<span class="writing-revision-delete${noteClass}" data-writing-revision-id="${Number(segment.revision?.id)||0}"${noteAttr}>${text}${commentMarker || (segment.revision?.revision_type==='delete'?noteMarker:'')}</span>`;
+    if(segment.type==='insert') return `<span class="writing-revision-insert${noteClass}" data-writing-revision-id="${Number(segment.revision?.id)||0}"${noteAttr}>${escapeHtml(segment.text||'')}${commentMarker || noteMarker}</span>`;
     if(segment.type==='comment'){
       const number=segment.revision?.annotation_number||'';
-      return `<span class="writing-revision-comment" data-writing-revision-id="${Number(segment.revision?.id)||0}">${text}<sup class="writing-revision-comment-marker">${escapeHtml(number)}</sup></span>`;
+      return `<span class="writing-revision-comment" data-writing-revision-id="${Number(segment.revision?.id)||0}" data-writing-note-id="${Number(segment.revision?.id)||0}">${text}${segment.endsComment?`<sup class="writing-revision-comment-marker">${escapeHtml(number)}</sup>`:''}</span>`;
     }
     return text;
   }).join('') + (showCaret && caretOffset===String(essay||'').length && !caretRendered?'<span class="writing-revision-caret" aria-label="Insert position"></span>':'');
@@ -2850,7 +2895,7 @@ function renderWritingRevisionSegments(essay,revisions,{showCaret=false}={}){
 function renderWritingRevisionRails(revisions,editable=false){
   const rails=WritingRevisions.distributeWritingRevisionNotesAcrossRails(revisions||[]);
   const renderRail=(items)=>items.length?items.map(revision=>`
-    <div class="writing-revision-note-chip" data-writing-revision-id="${Number(revision.id)}">
+    <div class="writing-revision-note-chip" data-writing-revision-id="${Number(revision.id)}" data-writing-note-id="${Number(revision.id)}">
       <div class="writing-revision-note-head">
         <span>Note ${escapeHtml(revision.annotation_number)}</span>
         ${editable?`<button class="btn-ghost" onclick="deleteWritingRevision(${Number(revision.id)})">Delete</button>`:''}
@@ -2858,6 +2903,52 @@ function renderWritingRevisionRails(revisions,editable=false){
       <div>${escapeHtml(revision.note||'')}</div>
     </div>`).join(''):`<div class="writing-revision-empty">No notes</div>`;
   return {left:renderRail(rails.left),right:renderRail(rails.right)};
+}
+function applyWritingRevisionRailPlacements(){
+  document.querySelectorAll('.writing-revision-stage').forEach(stage=>{
+    const page=stage.querySelector('.writing-revision-page');
+    const rails=[stage.querySelector('[data-writing-rail="left"]'),stage.querySelector('[data-writing-rail="right"]')].filter(Boolean);
+    rails.forEach(rail=>{
+      rail.classList.remove('is-positioned');
+      rail.style.minHeight='';
+      rail.querySelectorAll('.writing-revision-note-chip').forEach(chip=>{ chip.style.top=''; });
+    });
+    if(!page || !rails.length || !window.ReadingAnnotations) return;
+    const stageRect=stage.getBoundingClientRect();
+    const pageHeight=Math.ceil(page.offsetHeight);
+    rails.forEach(rail=>{
+      const chips=[...rail.querySelectorAll('.writing-revision-note-chip')];
+      if(!chips.length) return;
+      const measuredItems=chips.map(chip=>{
+        const id=chip.getAttribute('data-writing-note-id');
+        const anchor=page.querySelector(`[data-writing-note-id="${id}"]`) || page.querySelector(`[data-writing-revision-id="${id}"]`);
+        if(!anchor) return null;
+        const anchorRect=anchor.getBoundingClientRect();
+        const height=chip.offsetHeight;
+        if(!anchorRect.height || !height) return null;
+        return { id, anchor_top: Math.max(0, anchorRect.top-stageRect.top), height };
+      }).filter(Boolean);
+      const placed=ReadingAnnotations.placeRailNotes(measuredItems,{gap:14});
+      const shouldStack=ReadingAnnotations.shouldUseStackedRailLayout({
+        noteCount:chips.length,
+        measuredCount:measuredItems.length,
+        positions:placed.map(item=>({anchor_top:item.top,height:item.height})),
+      },window.innerWidth);
+      if(shouldStack) return;
+      rail.classList.add('is-positioned');
+      rail.style.minHeight=`${Math.max(pageHeight,...placed.map(item=>item.top+item.height+16))}px`;
+      placed.forEach(item=>{
+        rail.querySelector(`[data-writing-note-id="${item.id}"]`)?.style.setProperty('top',`${item.top}px`);
+      });
+    });
+  });
+}
+function requestWritingRevisionRailPlacement(){
+  if(writingRevisionRailPlacementFrame) cancelAnimationFrame(writingRevisionRailPlacementFrame);
+  writingRevisionRailPlacementFrame=requestAnimationFrame(()=>{
+    writingRevisionRailPlacementFrame=null;
+    applyWritingRevisionRailPlacements();
+  });
 }
 async function updateWritingRevisionNote(revision,note){
   const updated=await DB.updateWritingRevision(revision.id,{note});
@@ -3010,11 +3101,12 @@ function renderWritingRevisionMode(){
         <button class="btn btn-primary" onclick="closeWritingRevisionMode()">Save</button>
       </div>
       <div class="writing-revision-stage">
-        <aside class="writing-revision-rail">${rails.left}</aside>
+        <aside class="writing-revision-rail" data-writing-rail="left">${rails.left}</aside>
         <div class="writing-revision-page" id="writing-revision-page" tabindex="0" onclick="rememberWritingRevisionInsertionPoint(event)" onmouseup="rememberWritingRevisionSelection()" onkeyup="rememberWritingRevisionSelection()">${renderWritingRevisionSegments(s.essay||'', writingRevisionState.revisions,{showCaret:true})}</div>
-        <aside class="writing-revision-rail">${rails.right}</aside>
+        <aside class="writing-revision-rail" data-writing-rail="right">${rails.right}</aside>
       </div>
     </div>`;
+  requestWritingRevisionRailPlacement();
 }
 async function createWritingRevision(payload){
   const s=writingRevisionState.submission;
@@ -3058,13 +3150,6 @@ function createWritingCommentRevision(){
   const note=prompt('Comment');
   if(note===null) return;
   if(!note.trim()){ alert('Comment cannot be empty.'); return; }
-  const revision=findWritingRevisionAtRange(range);
-  if(revision && revision.revision_type!=='comment'){
-    updateWritingRevisionNote(revision,note.trim()).catch(error=>{
-      alert(error.message || 'Could not save note.');
-    });
-    return;
-  }
   createWritingRevision({...range,revision_type:'comment',note:note.trim()});
 }
 async function undoWritingRevision(){
@@ -3083,6 +3168,14 @@ async function undoWritingRevision(){
 async function deleteWritingRevision(id){
   if(!confirm('Delete this revision?')) return;
   try{
+    const revision=writingRevisionState.revisions.find(item=>Number(item.id)===Number(id));
+    if(revision && revision.revision_type!=='comment' && revision.note){
+      await DB.updateWritingRevision(id,{note:''});
+      writingRevisionState.revisions=writingRevisionState.revisions.map(item=>Number(item.id)===Number(id)?{...item,note:''}:item);
+      if(writingRevisionState.submission) writingRevisionCache[writingRevisionState.submission.id]=writingRevisionState.revisions;
+      renderWritingRevisionMode();
+      return;
+    }
     await DB.deleteWritingRevision(id);
     writingRevisionState.revisions=writingRevisionState.revisions.filter(revision=>Number(revision.id)!==Number(id));
     writingRevisionState.undoStack=(writingRevisionState.undoStack||[]).filter(revisionId=>Number(revisionId)!==Number(id));
@@ -3099,6 +3192,7 @@ async function submitEssay(){
   const questionType=document.getElementById('question-type').value;
   const questionPrompt=document.getElementById('question-prompt').value.trim();
   const improvementNote=document.getElementById('improvement-note').value.trim();
+  const modelEssay=document.getElementById('model-essay-input').value.trim();
   const estimatedScore=document.getElementById('estimated-score').value.trim();
   if(!essay||essay.split(/\s+/).length<30){alert('Please write more before submitting.');return;}
   const btn=document.getElementById('submit-btn'),area=document.getElementById('feedback-area');
@@ -3111,6 +3205,7 @@ async function submitEssay(){
       question_type:questionType,
       source_note:sourceNote,
       question_prompt:questionPrompt,
+      model_essay:modelEssay,
       images:currentTask===1?writingImages:[],
     };
     const topic=[questionType,sourceNote,questionPrompt].filter(Boolean).join(' · ');
@@ -3152,12 +3247,15 @@ async function renderSubmissions(){
     const score=s.scores?.overall;
     const questionType=s.scores?.question_type;
     const improvement=s.scores?.improvements;
+    const modelEssay=s.scores?.model_essay || '';
     const question=s.scores?.question_prompt || s.topic || '';
     const source=s.scores?.source_note || '';
     const images=Array.isArray(s.scores?.images)?s.scores.images:[];
     const revisions=writingRevisionCache[s.id]||[];
     const revisionRails=renderWritingRevisionRails(revisions,false);
     const isOpen=activeWritingSubmissionId===s.id;
+    const isEditingModelEssay=editingWritingModelEssayId===Number(s.id);
+    const isEditingImprovement=editingWritingImprovementId===Number(s.id);
     const hasCriteria=['task_achievement','coherence_cohesion','lexical_resource','grammatical_range'].some(key=>s.scores?.[key]);
     return `
       <div class="card" style="margin-bottom:.8rem">
@@ -3178,22 +3276,40 @@ async function renderSubmissions(){
                 ${images.length?`<div class="writing-detail-image">${images.map((src,index)=>`<button class="btn btn-outline" style="margin-right:8px;margin-bottom:8px" onclick="event.stopPropagation();showWritingImage('${escapeHtml(src)}')">View image ${index+1}</button>`).join('')}${activeWritingImageSrc?`<img src="${escapeHtml(activeWritingImageSrc)}" alt="Task image">`:''}</div>`:''}
                 <div class="writing-detail-essay">
                   <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:5px">
-                    <div class="writing-detail-label" style="margin-bottom:0">Writing</div>
-                    <button class="btn btn-outline" onclick="event.stopPropagation();openWritingRevisionMode(${Number(s.id)})">Revise</button>
+                    <div class="writing-essay-tabs" onclick="event.stopPropagation()">
+                      <button class="writing-essay-tab ${activeWritingEssayPage==='writing'?'active':''}" onclick="switchWritingEssayPage('writing')">My writing</button>
+                      <button class="writing-essay-tab ${activeWritingEssayPage==='model'?'active':''}" onclick="switchWritingEssayPage('model')">Model essay</button>
+                    </div>
+                    ${activeWritingEssayPage==='model'?'':`<button class="btn btn-outline" onclick="event.stopPropagation();openWritingRevisionMode(${Number(s.id)})">Revise</button>`}
                   </div>
-                  ${revisions.length?`
-                    <div class="writing-revision-stage">
-                      <aside class="writing-revision-rail">${revisionRails.left}</aside>
-                      <div class="writing-revision-page">${renderWritingRevisionSegments(s.essay||'', revisions)}</div>
-                      <aside class="writing-revision-rail">${revisionRails.right}</aside>
-                    </div>`:`<div class="writing-detail-block">${escapeHtml(s.essay||'')}</div>`}
+                  ${activeWritingEssayPage==='model'
+                    ? isEditingModelEssay
+                      ? `<textarea id="writing-model-essay-${Number(s.id)}" style="min-height:220px" placeholder="Add a model essay">${escapeHtml(modelEssay)}</textarea>
+                      <div style="display:flex;justify-content:flex-end;margin-top:8px">
+                        <button class="btn btn-outline" onclick="saveWritingModelEssay(${Number(s.id)})">Save model essay</button>
+                      </div>`
+                      : `<div class="writing-detail-block">${modelEssay?escapeHtml(modelEssay):'<span style="color:var(--muted)">No model essay yet.</span>'}</div>
+                      <div style="display:flex;justify-content:flex-end;margin-top:8px">
+                        <button class="btn btn-outline" onclick="editWritingModelEssay(${Number(s.id)})">${modelEssay?'Edit model essay':'Add model essay'}</button>
+                      </div>`
+                        : revisions.length?`
+                        <div class="writing-revision-stage">
+                          <aside class="writing-revision-rail" data-writing-rail="left">${revisionRails.left}</aside>
+                          <div class="writing-revision-page">${renderWritingRevisionSegments(s.essay||'', revisions)}</div>
+                          <aside class="writing-revision-rail" data-writing-rail="right">${revisionRails.right}</aside>
+                        </div>`:`<div class="writing-detail-block">${escapeHtml(s.essay||'')}</div>`}
                 </div>
             <div class="writing-detail-improvement">
               <div class="writing-detail-label">Improvement suggestion</div>
-              <textarea id="writing-improvement-${Number(s.id)}" style="min-height:110px">${escapeHtml(improvement||'')}</textarea>
-              <div style="display:flex;justify-content:flex-end;margin-top:8px">
-                <button class="btn btn-outline" onclick="saveWritingImprovement(${Number(s.id)})">Save suggestion</button>
-              </div>
+              ${isEditingImprovement?`
+                <textarea id="writing-improvement-${Number(s.id)}" style="min-height:110px">${escapeHtml(improvement||'')}</textarea>
+                <div style="display:flex;justify-content:flex-end;margin-top:8px">
+                  <button class="btn btn-outline" onclick="saveWritingImprovement(${Number(s.id)})">Save suggestion</button>
+                </div>`
+                : `<div class="writing-detail-block">${improvement?escapeHtml(improvement):'<span style="color:var(--muted)">No suggestion yet.</span>'}</div>
+                <div style="display:flex;justify-content:flex-end;margin-top:8px">
+                  <button class="btn btn-outline" onclick="editWritingImprovement(${Number(s.id)})">Edit suggestion</button>
+                </div>`}
             </div>
           </div>`:''}
         ${hasCriteria?`
@@ -3203,12 +3319,14 @@ async function renderSubmissions(){
             <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${escapeHtml(s.scores?.lexical_resource)}</div><div class="score-lbl">Lexical</div></div>
             <div class="score-box" style="padding:8px"><div class="score-val" style="font-size:1.2rem">${escapeHtml(s.scores?.grammatical_range)}</div><div class="score-lbl">Grammar</div></div>
           </div>`:''}
-      </div>`;
-  }).join('');
-}
+          </div>`;
+      }).join('');
+      requestWritingRevisionRailPlacement();
+    }
 
 // INIT
-async function init(){ bindReadingEvents(); await seedWords(); renderWords(); renderWritingTypes(); }
+    window.addEventListener('resize', requestWritingRevisionRailPlacement);
+    async function init(){ bindReadingEvents(); await seedWords(); renderWords(); renderWritingTypes(); }
 init();
 </script>
 </body>

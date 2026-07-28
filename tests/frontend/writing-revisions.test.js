@@ -86,6 +86,29 @@ test('comment adds marker while preserving original essay text', () => {
   assert.equal(segments.map((segment) => segment.text).join(''), 'Sales rose quickly.');
 });
 
+test('comment range can cover text around an existing correction', () => {
+  const segments = buildWritingRevisionSegments('It show growth.', [
+    { id: 1, revision_type: 'replace', selected_text: 'show', replacement_text: 'shows', start_offset: 3, end_offset: 7 },
+    { id: 2, revision_type: 'comment', selected_text: 'It show growth.', note: 'Improve the whole sentence.', start_offset: 0, end_offset: 15 },
+  ]);
+
+  assert.deepEqual(
+    segments.map((segment) => [
+      segment.type,
+      segment.text,
+      segment.revision?.id || null,
+      segment.commentRevision?.id || (segment.type === 'comment' ? segment.revision?.id : null),
+      Boolean(segment.endsComment),
+    ]),
+    [
+      ['comment', 'It ', 2, 2, false],
+      ['delete', 'show', 1, 2, false],
+      ['insert', 'shows', 1, 2, false],
+      ['comment', ' growth.', 2, 2, true],
+    ]
+  );
+});
+
 test('assignWritingCommentNumbers numbers comments by source order only', () => {
   const numbered = assignWritingCommentNumbers([
     { id: 9, revision_type: 'replace', start_offset: 0, end_offset: 3 },

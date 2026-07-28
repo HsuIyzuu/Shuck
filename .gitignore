@@ -7,3 +7,6 @@ shuck.db
 shuck.db-shm
 shuck.db-wal
 .worktrees/
+.superpowers/
+.trash/
+exports/

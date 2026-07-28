@@ -82,9 +82,87 @@
     const previous = segments[segments.length - 1];
     if (previous?.type === 'text') {
       previous.text += text;
+      previous.end_offset += text.length;
       return;
     }
-    segments.push({ type: 'text', text });
+    const start = previous?.end_offset || 0;
+    segments.push({ type: 'text', text, start_offset: start, end_offset: start + text.length });
+  }
+
+  function copySegment(segment, overrides) {
+    return { ...segment, ...overrides };
+  }
+
+  function segmentOverlapsRange(segment, start, end) {
+    const segmentStart = toNumber(segment.start_offset);
+    const segmentEnd = toNumber(segment.end_offset);
+    if (segment.type === 'insert') {
+      return start <= segmentStart && segmentStart <= end;
+    }
+    return segmentStart < end && segmentEnd > start;
+  }
+
+  function applyCommentToSegments(segments, comment) {
+    const start = toNumber(comment.start_offset);
+    const end = toNumber(comment.end_offset);
+    const next = [];
+
+    for (const segment of segments) {
+      if (!segmentOverlapsRange(segment, start, end)) {
+        next.push(segment);
+        continue;
+      }
+
+      if (segment.type === 'insert') {
+        next.push(copySegment(segment, { commentRevision: comment }));
+        continue;
+      }
+
+      const segmentStart = toNumber(segment.start_offset);
+      const segmentEnd = toNumber(segment.end_offset);
+      const highlightStart = Math.max(segmentStart, start);
+      const highlightEnd = Math.min(segmentEnd, end);
+      const beforeLength = highlightStart - segmentStart;
+      const highlightLength = highlightEnd - highlightStart;
+      const afterLength = segmentEnd - highlightEnd;
+
+      if (beforeLength > 0) {
+        next.push(copySegment(segment, {
+          text: String(segment.text || '').slice(0, beforeLength),
+          start_offset: segmentStart,
+          end_offset: highlightStart,
+        }));
+      }
+
+      const highlightedType = segment.type === 'text' ? 'comment' : segment.type;
+      const highlightedRevision = segment.type === 'text' ? comment : segment.revision;
+      next.push(copySegment(segment, {
+        type: highlightedType,
+        text: String(segment.text || '').slice(beforeLength, beforeLength + highlightLength),
+        revision: highlightedRevision,
+        commentRevision: comment,
+        start_offset: highlightStart,
+        end_offset: highlightEnd,
+      }));
+
+      if (afterLength > 0) {
+        next.push(copySegment(segment, {
+          text: String(segment.text || '').slice(beforeLength + highlightLength),
+          start_offset: highlightEnd,
+          end_offset: segmentEnd,
+        }));
+      }
+    }
+
+    for (let index = next.length - 1; index >= 0; index -= 1) {
+      const revision = next[index].commentRevision || (next[index].type === 'comment' ? next[index].revision : null);
+      if (revision?.id === comment.id) {
+        next[index] = copySegment(next[index], { endsComment: true });
+        break;
+      }
+    }
+
+    return next;
   }
 
   function buildWritingRevisionSegments(essay, revisions) {
@@ -93,10 +171,12 @@
     const sorted = sortWritingRevisions(revisions).map((revision) => (
       commentsById.has(revision.id) ? commentsById.get(revision.id) : revision
     ));
+    const textChangingRevisions = sorted.filter((revision) => revision?.revision_type !== 'comment');
+    const commentRevisions = sorted.filter((revision) => revision?.revision_type === 'comment');
     const segments = [];
     let cursor = 0;
 
-    for (const revision of sorted) {
+    for (const revision of textChangingRevisions) {
       const type = revision?.revision_type;
       const start = Math.max(0, Math.min(content.length, toNumber(revision.start_offset)));
       const end = Math.max(start, Math.min(content.length, toNumber(revision.end_offset)));
@@ -110,6 +190,8 @@
           type: 'insert',
           text: String(revision.replacement_text || ''),
           revision,
+          start_offset: start,
+          end_offset: start,
         });
         continue;
       }
@@ -118,12 +200,10 @@
       if (cursor < start) addTextSegment(segments, content.slice(cursor, start));
 
       if (type === 'replace') {
-        segments.push({ type: 'delete', text: content.slice(start, end), revision });
-        segments.push({ type: 'insert', text: String(revision.replacement_text || ''), revision });
+        segments.push({ type: 'delete', text: content.slice(start, end), revision, start_offset: start, end_offset: end });
+        segments.push({ type: 'insert', text: String(revision.replacement_text || ''), revision, start_offset: start, end_offset: end });
       } else if (type === 'delete') {
-        segments.push({ type: 'delete', text: content.slice(start, end), revision });
-      } else if (type === 'comment') {
-        segments.push({ type: 'comment', text: content.slice(start, end), revision });
+        segments.push({ type: 'delete', text: content.slice(start, end), revision, start_offset: start, end_offset: end });
       } else {
         addTextSegment(segments, content.slice(start, end));
       }
@@ -132,7 +212,7 @@
     }
 
     if (cursor < content.length) addTextSegment(segments, content.slice(cursor));
-    return segments;
+    return commentRevisions.reduce((currentSegments, comment) => applyCommentToSegments(currentSegments, comment), segments);
   }
 
   const api = {
