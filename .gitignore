@@ -10,3 +10,6 @@ shuck.db-wal
 .superpowers/
 .trash/
 exports/
+.wrangler/
+.vinext/
+.next/
