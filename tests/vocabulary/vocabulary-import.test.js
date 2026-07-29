@@ -8,6 +8,7 @@ const Database = require('better-sqlite3');
 
 const {
   applyVocabularyImport,
+  contentFingerprint,
   createVerifiedBackup,
   importVocabularyDatabase,
   planVocabularyImport,
@@ -157,6 +158,15 @@ function createApprovedCurrentDatabase() {
     });
   }
   return databasePath;
+}
+
+function snapshotVocabularyRows(databasePath) {
+  const database = openReadonly(databasePath);
+  try {
+    return database.prepare('SELECT * FROM words ORDER BY id').all();
+  } finally {
+    database.close();
+  }
 }
 
 test('schema migration conditionally adds importer columns and partial unique index', () => {
@@ -312,6 +322,19 @@ test('clean import inserts the complete corpus with exact workbook and retention
   assert.equal(retentionRow.notes, retained.notes);
   assert.equal(retentionRow.source, retained.source);
   assert.equal(retentionRow.pronunciation_id, null);
+  database.close();
+});
+
+test('clean import materializes the approved primary strike fingerprint for re-import', () => {
+  const databasePath = createDatabase();
+
+  applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
+
+  const database = openReadonly(databasePath);
+  const row = database.prepare(
+    "SELECT * FROM words WHERE source_key = 'ielts-active:strike'",
+  ).get();
+  assert.equal(contentFingerprint(row), contentFingerprint(PRIMARY_STRIKE));
   database.close();
 });
 
@@ -500,6 +523,73 @@ test('six approved strike fingerprints reconcile one-to-one without a seventh se
     );
   }
   database.close();
+});
+
+test('corrupted source-keyed strike fingerprint aborts dry-run and import without mutation', () => {
+  const databasePath = createApprovedCurrentDatabase();
+  applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
+  const workbookStrike = workbookArtifact.entries.find((entry) => entry.word === 'strike');
+  const writable = new Database(databasePath);
+  writable.prepare(`
+    UPDATE words
+    SET english_definition = ?, def = ?, tags = ?
+    WHERE source_key = ?
+  `).run(
+    'corrupted keyed strike definition',
+    'corrupted keyed strike definition',
+    JSON.stringify(['mastered', 'custom-corruption-marker']),
+    workbookStrike.source_key,
+  );
+  writable.close();
+  const before = snapshotVocabularyRows(databasePath);
+
+  assert.throws(
+    () => planVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+    /source-keyed strike.*fingerprint/i,
+  );
+  assert.deepEqual(snapshotVocabularyRows(databasePath), before);
+
+  assert.throws(
+    () => applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+    /source-keyed strike.*fingerprint/i,
+  );
+  assert.deepEqual(snapshotVocabularyRows(databasePath), before);
+});
+
+test('swapped source-keyed strike fingerprints abort dry-run and import without mutation', () => {
+  const databasePath = createApprovedCurrentDatabase();
+  applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
+  const workbookStrike = workbookArtifact.entries.find((entry) => entry.word === 'strike');
+  const retentionStrike = retentionArtifact.entries.find((entry) => entry.word === 'strike');
+  const writable = new Database(databasePath);
+  writable.transaction(() => {
+    writable.prepare('UPDATE words SET source_key = ? WHERE source_key = ?').run(
+      'temporary:strike-source-key-swap',
+      workbookStrike.source_key,
+    );
+    writable.prepare('UPDATE words SET source_key = ? WHERE source_key = ?').run(
+      workbookStrike.source_key,
+      retentionStrike.source_key,
+    );
+    writable.prepare('UPDATE words SET source_key = ? WHERE source_key = ?').run(
+      retentionStrike.source_key,
+      'temporary:strike-source-key-swap',
+    );
+  }).immediate();
+  writable.close();
+  const before = snapshotVocabularyRows(databasePath);
+
+  assert.throws(
+    () => planVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+    /source-keyed strike.*fingerprint/i,
+  );
+  assert.deepEqual(snapshotVocabularyRows(databasePath), before);
+
+  assert.throws(
+    () => applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+    /source-keyed strike.*fingerprint/i,
+  );
+  assert.deepEqual(snapshotVocabularyRows(databasePath), before);
 });
 
 test('ambiguous non-strike reconciliation aborts before schema or content mutation', () => {

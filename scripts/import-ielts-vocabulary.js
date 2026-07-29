@@ -155,9 +155,9 @@ function ensureImporterSchema(database) {
   }
 }
 
-function insertEntry(statement, entry, retention) {
-  const partOfSpeech = retention ? entry.part_of_speech : '';
-  const englishDefinition = retention ? entry.english_definition : '';
+function insertEntry(statement, entry, includeLexicalDetails) {
+  const partOfSpeech = includeLexicalDetails ? entry.part_of_speech : '';
+  const englishDefinition = includeLexicalDetails ? entry.english_definition : '';
   statement.run({
     word: entry.word,
     pos: partOfSpeech,
@@ -271,6 +271,12 @@ function buildReconciliationPlan(database, workbookArtifact, retentionArtifact) 
     if (exact) {
       if (normalizedMatchWord(exact.word) !== normalizedMatchWord(target.entry.word)) {
         throw new Error(`source_key word identity mismatch for row ${exact.id}`);
+      }
+      if (
+        target.specialStrike
+        && contentFingerprint(exact) !== target.expectedFingerprint
+      ) {
+        throw new Error(`source-keyed strike fingerprint mismatch for row ${exact.id}`);
       }
       if (claimedIds.has(exact.id)) throw new Error(`row ${exact.id} matched multiple target entries`);
       claimedIds.add(exact.id);
@@ -423,8 +429,12 @@ function applyVocabularyImportToOpenDatabase(database, workbookArtifact, retenti
     updateMatchedEntry(database, target);
     updatedRows += 1;
   }
-  for (const { entry, retention } of plan.inserts) {
-    insertEntry(insert, entry, retention);
+  for (const target of plan.inserts) {
+    const { entry, retention } = target;
+    const insertedEntry = target.specialStrike && !retention
+      ? { ...entry, ...PRIMARY_STRIKE_FINGERPRINT_FIELDS }
+      : entry;
+    insertEntry(insert, insertedEntry, retention || target.specialStrike);
     insertedRows += 1;
   }
 
