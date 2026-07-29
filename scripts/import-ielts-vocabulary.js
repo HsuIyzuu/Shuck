@@ -16,6 +16,28 @@ const IMPORTER_COLUMNS = [
   ['learning_action', 'TEXT'],
   ['source_key', 'TEXT'],
 ];
+const REQUIRED_WORD_COLUMNS = new Map([
+  ['id', 'INTEGER'],
+  ['word', 'TEXT'],
+  ['pos', 'TEXT'],
+  ['hint', 'TEXT'],
+  ['def', 'TEXT'],
+  ['ex', 'TEXT'],
+  ['tags', 'TEXT'],
+  ['added', 'TEXT'],
+  ['part_of_speech', 'TEXT'],
+  ['ielts_usage', 'TEXT'],
+  ['register', 'TEXT'],
+  ['chinese_meaning', 'TEXT'],
+  ['english_definition', 'TEXT'],
+  ['example_sentence', 'TEXT'],
+  ['collocations', 'TEXT'],
+  ['synonyms', 'TEXT'],
+  ['notes', 'TEXT'],
+  ['source', 'TEXT'],
+  ['pronunciation_id', 'INTEGER'],
+  ['updated_at', 'TEXT'],
+]);
 const RETENTION_FIELDS = new Set([
   'word',
   'level',
@@ -116,23 +138,14 @@ function validateArtifacts(workbookArtifact, retentionArtifact) {
   }
 }
 
-function ensureImporterSchema(database) {
-  const columns = new Set(
-    database.prepare('PRAGMA table_info(words)').all().map((column) => column.name),
-  );
-  if (columns.size === 0) throw new Error('words table is missing');
-  for (const [name, type] of IMPORTER_COLUMNS) {
-    if (!columns.has(name)) {
-      database.exec(`ALTER TABLE words ADD COLUMN ${name} ${type}`);
-    }
-  }
-  database.exec(`
-    CREATE UNIQUE INDEX IF NOT EXISTS words_source_key_unique
-    ON words(source_key) WHERE source_key IS NOT NULL
-  `);
+function validateSourceKeyIndex(database, required = false) {
   const index = database.prepare('PRAGMA index_list(words)').all().find(
     (entry) => entry.name === 'words_source_key_unique',
   );
+  if (!index) {
+    if (required) throw new Error('source key index definition is missing');
+    return;
+  }
   const indexColumns = database.prepare('PRAGMA index_info(words_source_key_unique)').all();
   const indexSql = database.prepare(
     "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'words_source_key_unique'",
@@ -153,6 +166,54 @@ function ensureImporterSchema(database) {
   ) {
     throw new Error('source key index definition is not the required partial unique index');
   }
+}
+
+function validateWordsSchemaCompatibility(database, requireImporterSchema = false) {
+  const columns = database.prepare('PRAGMA table_xinfo(words)').all();
+  if (columns.length === 0) throw new Error('words table is missing');
+  const byName = new Map(columns.map((column) => [column.name, column]));
+  for (const [name, expectedType] of REQUIRED_WORD_COLUMNS) {
+    const column = byName.get(name);
+    if (!column) throw new Error(`words.${name} column is missing`);
+    if (String(column.type).trim().toUpperCase() !== expectedType) {
+      throw new Error(`words.${name} declared type must be ${expectedType}`);
+    }
+    if (column.hidden !== 0) {
+      throw new Error(`words.${name} must be an ordinary non-generated column`);
+    }
+  }
+  for (const [name, expectedType] of IMPORTER_COLUMNS) {
+    const column = byName.get(name);
+    if (!column) {
+      if (requireImporterSchema) throw new Error(`words.${name} column is missing`);
+      continue;
+    }
+    if (String(column.type).trim().toUpperCase() !== expectedType) {
+      throw new Error(`words.${name} declared type must be ${expectedType}`);
+    }
+    if (column.hidden !== 0) {
+      throw new Error(`words.${name} must be an ordinary non-generated column`);
+    }
+    if (column.notnull !== 0 || column.dflt_value !== null) {
+      throw new Error(`words.${name} must be nullable with a NULL default`);
+    }
+  }
+  validateSourceKeyIndex(database, requireImporterSchema);
+}
+
+function ensureImporterSchema(database) {
+  validateWordsSchemaCompatibility(database);
+  const columns = new Set(
+    database.prepare('PRAGMA table_xinfo(words)').all().map((column) => column.name),
+  );
+  for (const [name, type] of IMPORTER_COLUMNS) {
+    if (!columns.has(name)) database.exec(`ALTER TABLE words ADD COLUMN ${name} ${type}`);
+  }
+  database.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS words_source_key_unique
+    ON words(source_key) WHERE source_key IS NOT NULL
+  `);
+  validateWordsSchemaCompatibility(database, true);
 }
 
 function insertEntry(statement, entry, includeLexicalDetails) {
@@ -406,6 +467,35 @@ function updateMatchedEntry(database, target) {
   database.prepare(`UPDATE words SET ${assignments.join(', ')} WHERE id = @id`).run(values);
 }
 
+function assertExactApprovedCorpus(database, workbookArtifact, retentionArtifact) {
+  const expected = [...workbookArtifact.entries, ...retentionArtifact.entries]
+    .map((entry) => ({
+      source_key: entry.source_key,
+      normalized_word: normalizedMatchWord(entry.word),
+    }))
+    .sort((left, right) => (
+      left.source_key < right.source_key ? -1 : left.source_key > right.source_key ? 1 : 0
+    ));
+  const actual = database.prepare(`
+    SELECT source_key, word
+    FROM words
+    ORDER BY source_key COLLATE BINARY
+  `).all();
+  if (actual.length !== expected.length) {
+    throw new Error('post-import approved source key-to-word mapping has the wrong row count');
+  }
+  for (let index = 0; index < expected.length; index += 1) {
+    if (
+      actual[index].source_key !== expected[index].source_key
+      || normalizedMatchWord(actual[index].word) !== expected[index].normalized_word
+    ) {
+      throw new Error(
+        `post-import approved source key-to-word mapping mismatch at index ${index}`,
+      );
+    }
+  }
+}
+
 function applyVocabularyImportToOpenDatabase(database, workbookArtifact, retentionArtifact) {
   const existingRows = database.prepare('SELECT COUNT(*) AS count FROM words').get().count;
   let insertedRows = 0;
@@ -457,6 +547,7 @@ function applyVocabularyImportToOpenDatabase(database, workbookArtifact, retenti
   ) {
     throw new Error('post-import corpus counts do not match the approved 3,856-card snapshot');
   }
+  assertExactApprovedCorpus(database, workbookArtifact, retentionArtifact);
   return {
     existing_rows: existingRows,
     inserted_rows: insertedRows,
@@ -465,18 +556,6 @@ function applyVocabularyImportToOpenDatabase(database, workbookArtifact, retenti
     levels,
     ambiguous: [],
   };
-}
-
-function applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }) {
-  validateArtifacts(workbookArtifact, retentionArtifact);
-  const database = new Database(databasePath, { fileMustExist: true });
-  try {
-    return database.transaction(
-      () => applyVocabularyImportToOpenDatabase(database, workbookArtifact, retentionArtifact),
-    ).immediate();
-  } finally {
-    database.close();
-  }
 }
 
 function representativeCounts(database) {
@@ -517,8 +596,18 @@ async function createVerifiedBackup(database, sourcePath, backupPath, options = 
   if (!options.checkpointVerified) verifyWalCheckpoint(database);
   const sourceCounts = representativeCounts(database);
   await database.backup(backupPath);
+  if (options.backupReservation) {
+    const backupStatus = fs.lstatSync(backupPath);
+    if (
+      backupStatus.dev !== options.backupReservation.dev
+      || backupStatus.ino !== options.backupReservation.ino
+      || !backupStatus.isFile()
+    ) {
+      throw new Error('backup destination identity changed after reservation');
+    }
+  }
 
-  const restorePath = `${backupPath}.restore-smoke.db`;
+  const restorePath = options.restorePath || `${backupPath}.restore-smoke.db`;
   let backup;
   try {
     backup = new Database(backupPath, { readonly: true, fileMustExist: true });
@@ -528,6 +617,16 @@ async function createVerifiedBackup(database, sourcePath, backupPath, options = 
       throw new Error('Backup representative counts do not match source database');
     }
     await backup.backup(restorePath);
+    if (options.restoreReservation) {
+      const restoreStatus = fs.lstatSync(restorePath);
+      if (
+        restoreStatus.dev !== options.restoreReservation.dev
+        || restoreStatus.ino !== options.restoreReservation.ino
+        || !restoreStatus.isFile()
+      ) {
+        throw new Error('restore-smoke destination identity changed after reservation');
+      }
+    }
   } finally {
     backup?.close();
   }
@@ -553,9 +652,60 @@ async function createVerifiedBackup(database, sourcePath, backupPath, options = 
   }
 }
 
+function lstatIfPresent(filePath) {
+  try {
+    return fs.lstatSync(filePath);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+function toggledCaseBasename(value) {
+  const index = value.search(/[a-z]/i);
+  if (index === -1) return null;
+  const character = value[index];
+  const toggled = character === character.toLowerCase()
+    ? character.toUpperCase()
+    : character.toLowerCase();
+  return `${value.slice(0, index)}${toggled}${value.slice(index + 1)}`;
+}
+
+function isCaseInsensitiveDirectory(directoryPath) {
+  const realDirectory = fs.realpathSync(directoryPath);
+  const targetDevice = fs.statSync(realDirectory).dev;
+  let probePath = realDirectory;
+  while (true) {
+    const original = fs.statSync(probePath);
+    if (original.dev !== targetDevice) return false;
+    const basename = path.basename(probePath);
+    const alternateBasename = toggledCaseBasename(basename);
+    if (alternateBasename && alternateBasename !== basename) {
+      const alternatePath = path.join(path.dirname(probePath), alternateBasename);
+      try {
+        const alternate = fs.statSync(alternatePath);
+        return original.dev === alternate.dev && original.ino === alternate.ino;
+      } catch {
+        return false;
+      }
+    }
+    const parentPath = path.dirname(probePath);
+    if (parentPath === probePath) return false;
+    probePath = parentPath;
+  }
+}
+
 function canonicalPotentialPath(filePath) {
   const resolved = path.resolve(filePath);
-  return path.join(fs.realpathSync(path.dirname(resolved)), path.basename(resolved));
+  const realParent = fs.realpathSync(path.dirname(resolved));
+  const basename = isCaseInsensitiveDirectory(realParent)
+    ? path.basename(resolved).toLowerCase()
+    : path.basename(resolved);
+  return path.join(realParent, basename);
+}
+
+function pathIsOccupied(filePath) {
+  return lstatIfPresent(filePath) !== null;
 }
 
 function timestampedBackupPath(
@@ -575,12 +725,93 @@ function timestampedBackupPath(
     candidate = path.join(directory, `${basename}.${timestamp}${disambiguator}.backup.db`);
     suffix += 1;
   } while (
-    fs.existsSync(candidate)
-    || fs.existsSync(`${candidate}.restore-smoke.db`)
+    pathIsOccupied(candidate)
+    || pathIsOccupied(`${candidate}.restore-smoke.db`)
     || reserved.has(canonicalPotentialPath(candidate))
     || reserved.has(canonicalPotentialPath(`${candidate}.restore-smoke.db`))
   );
   return candidate;
+}
+
+function unlinkReservedFile(reservation) {
+  if (!reservation) return;
+  try {
+    const current = fs.lstatSync(reservation.filePath);
+    if (current.dev === reservation.dev && current.ino === reservation.ino) {
+      fs.unlinkSync(reservation.filePath);
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+function reserveExclusiveRegularFile(filePath, label) {
+  let descriptor;
+  try {
+    descriptor = fs.openSync(
+      filePath,
+      fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_RDWR,
+      0o600,
+    );
+    const status = fs.fstatSync(descriptor);
+    if (!status.isFile()) throw new Error(`${label} reservation is not a regular file`);
+    return {
+      filePath,
+      descriptor,
+      dev: status.dev,
+      ino: status.ino,
+    };
+  } catch (error) {
+    if (descriptor !== undefined) fs.closeSync(descriptor);
+    throw error;
+  }
+}
+
+function closeReservation(reservation) {
+  if (reservation?.descriptor !== undefined) {
+    fs.closeSync(reservation.descriptor);
+    reservation.descriptor = undefined;
+  }
+}
+
+function reserveTimestampedBackupPaths(
+  databasePath,
+  backupDirectory,
+  reservedPaths = [],
+  now = new Date(),
+) {
+  let suffix = 0;
+  while (true) {
+    const timestamp = now.toISOString().replace(/[-:]/g, '').replace(/\..+/, '');
+    const disambiguator = suffix === 0 ? '' : `-${suffix}`;
+    const backupPath = path.join(
+      backupDirectory || path.dirname(databasePath),
+      `${path.basename(databasePath)}.${timestamp}${disambiguator}.backup.db`,
+    );
+    const restorePath = `${backupPath}.restore-smoke.db`;
+    suffix += 1;
+    const reserved = new Set(reservedPaths.map(canonicalPotentialPath));
+    if (
+      reserved.has(canonicalPotentialPath(backupPath))
+      || reserved.has(canonicalPotentialPath(restorePath))
+    ) {
+      continue;
+    }
+    let backupReservation;
+    let restoreReservation;
+    try {
+      backupReservation = reserveExclusiveRegularFile(backupPath, 'backup');
+      restoreReservation = reserveExclusiveRegularFile(restorePath, 'restore-smoke backup');
+      return { backupPath, restorePath, backupReservation, restoreReservation };
+    } catch (error) {
+      closeReservation(restoreReservation);
+      closeReservation(backupReservation);
+      unlinkReservedFile(restoreReservation);
+      unlinkReservedFile(backupReservation);
+      if (error.code === 'EEXIST') continue;
+      throw error;
+    }
+  }
 }
 
 function reportFromPlan(plan, workbookArtifact, retentionArtifact) {
@@ -608,6 +839,7 @@ function planVocabularyImport({ databasePath, workbookArtifact, retentionArtifac
     fileMustExist: true,
   });
   try {
+    validateWordsSchemaCompatibility(database);
     return reportFromPlan(
       buildReconciliationPlan(database, workbookArtifact, retentionArtifact),
       workbookArtifact,
@@ -630,16 +862,18 @@ async function importVocabularyDatabase({
   let database;
   let backupSource;
   let backup;
+  let backupPaths;
   let report;
   let transactionOpen = false;
   try {
     database = new Database(databasePath, { fileMustExist: true });
+    validateWordsSchemaCompatibility(database);
     buildReconciliationPlan(database, workbookArtifact, retentionArtifact);
     verifyWalCheckpoint(database);
     database.exec('BEGIN IMMEDIATE');
     transactionOpen = true;
     buildReconciliationPlan(database, workbookArtifact, retentionArtifact);
-    const backupPath = timestampedBackupPath(
+    backupPaths = reserveTimestampedBackupPaths(
       databasePath,
       backupDirectory,
       reservedOutputPaths,
@@ -651,8 +885,13 @@ async function importVocabularyDatabase({
     backup = await createVerifiedBackup(
       backupSource,
       databasePath,
-      backupPath,
-      { checkpointVerified: true },
+      backupPaths.backupPath,
+      {
+        checkpointVerified: true,
+        restorePath: backupPaths.restorePath,
+        backupReservation: backupPaths.backupReservation,
+        restoreReservation: backupPaths.restoreReservation,
+      },
     );
     backupSource.close();
     backupSource = null;
@@ -672,6 +911,12 @@ async function importVocabularyDatabase({
   } finally {
     backupSource?.close();
     database?.close();
+    closeReservation(backupPaths?.restoreReservation);
+    closeReservation(backupPaths?.backupReservation);
+    if (!backup) {
+      unlinkReservedFile(backupPaths?.restoreReservation);
+      unlinkReservedFile(backupPaths?.backupReservation);
+    }
   }
   return {
     ...report,
@@ -735,23 +980,24 @@ function readJsonArtifact(filePath, label) {
 function assertDistinctReportPath(reportPath, inputs) {
   if (!reportPath) return;
   const resolvedReport = path.resolve(reportPath);
-  const reportParent = fs.realpathSync(path.dirname(resolvedReport));
-  const canonicalReport = path.join(reportParent, path.basename(resolvedReport));
-  let reportStatus = null;
-  try {
-    reportStatus = fs.statSync(resolvedReport);
-  } catch {
+  const canonicalReport = canonicalPotentialPath(resolvedReport);
+  const reportLinkStatus = lstatIfPresent(resolvedReport);
+  let reportStatus;
+  if (reportLinkStatus?.isSymbolicLink()) {
     try {
-      if (fs.lstatSync(resolvedReport).isSymbolicLink()) {
+      reportStatus = fs.statSync(resolvedReport);
+    } catch (error) {
+      if (error.code === 'ENOENT') {
         throw new Error('report path must not be a dangling symbolic link');
       }
-    } catch (error) {
-      if (error.message === 'report path must not be a dangling symbolic link') throw error;
+      throw error;
     }
+  } else {
+    reportStatus = reportLinkStatus;
   }
 
   for (const { filePath, label } of inputs) {
-    const canonicalInput = fs.realpathSync(filePath);
+    const canonicalInput = canonicalPotentialPath(filePath);
     const inputStatus = fs.statSync(filePath);
     if (
       canonicalReport === canonicalInput
@@ -763,6 +1009,79 @@ function assertDistinctReportPath(reportPath, inputs) {
     ) {
       throw new Error(`report path resolves to the same file as ${label}`);
     }
+  }
+  if (reportLinkStatus?.isSymbolicLink()) {
+    throw new Error('report path must be a regular file, not a symbolic link');
+  }
+  if (reportStatus && !reportStatus.isFile()) {
+    throw new Error('report path must be a regular file');
+  }
+}
+
+function reserveReportDestination(reportPath, inputs) {
+  if (!reportPath) return null;
+  assertDistinctReportPath(reportPath, inputs);
+  const resolvedReport = path.resolve(reportPath);
+  const existing = lstatIfPresent(resolvedReport);
+  let descriptor;
+  let created = false;
+  try {
+    if (existing) {
+      descriptor = fs.openSync(
+        resolvedReport,
+        fs.constants.O_RDWR | (fs.constants.O_NOFOLLOW || 0),
+      );
+    } else {
+      descriptor = fs.openSync(
+        resolvedReport,
+        fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_RDWR,
+        0o600,
+      );
+      created = true;
+    }
+    const status = fs.fstatSync(descriptor);
+    if (!status.isFile()) throw new Error('report path must be a writable regular file');
+    if (existing && (status.dev !== existing.dev || status.ino !== existing.ino)) {
+      throw new Error('report path identity changed during preflight');
+    }
+    for (const { filePath, label } of inputs) {
+      const inputStatus = fs.statSync(filePath);
+      if (status.dev === inputStatus.dev && status.ino === inputStatus.ino) {
+        throw new Error(`report path resolves to the same file as ${label}`);
+      }
+    }
+    return {
+      filePath: resolvedReport,
+      descriptor,
+      created,
+      dev: status.dev,
+      ino: status.ino,
+      written: false,
+    };
+  } catch (error) {
+    if (descriptor !== undefined) fs.closeSync(descriptor);
+    if (created) {
+      try {
+        fs.unlinkSync(resolvedReport);
+      } catch {
+        // Preserve the preflight error.
+      }
+    }
+    if (
+      !/report path/i.test(error.message)
+      && ['EACCES', 'EPERM', 'EISDIR', 'EROFS'].includes(error.code)
+    ) {
+      throw new Error(`report path must be a writable regular file: ${resolvedReport}`);
+    }
+    throw error;
+  }
+}
+
+function releaseReportReservation(reservation, removeUnwritten) {
+  if (!reservation) return;
+  closeReservation(reservation);
+  if (removeUnwritten && reservation.created && !reservation.written) {
+    unlinkReservedFile(reservation);
   }
 }
 
@@ -783,31 +1102,62 @@ function validateCliPaths(args) {
   }
   const workbookArtifact = readJsonArtifact(workbookPath, 'workbook artifact');
   const retentionArtifact = readJsonArtifact(retentionPath, 'retention artifact');
-  return { workbookArtifact, retentionArtifact };
-}
-
-function writeJsonReport(reportPath, report) {
-  if (reportPath) fs.writeFileSync(reportPath, stableStringifyArtifact(report), 'utf8');
-  process.stdout.write(stableStringifyArtifact(report));
-}
-
-async function main(argv = process.argv.slice(2)) {
-  const args = parseCliArguments(argv);
-  const { workbookArtifact, retentionArtifact } = validateCliPaths(args);
-  const options = {
-    databasePath: args.db,
+  return {
     workbookArtifact,
     retentionArtifact,
+    inputPaths: [
+      { filePath: args.db, label: 'database' },
+      { filePath: workbookPath, label: 'workbook artifact' },
+      { filePath: retentionPath, label: 'retention artifact' },
+    ],
   };
-  const report = args['dry-run']
-    ? planVocabularyImport(options)
-    : await importVocabularyDatabase({
-      ...options,
-      backupDirectory: args['backup-dir'],
-      reservedOutputPaths: args.report ? [args.report] : [],
-    });
-  writeJsonReport(args.report, report);
-  return report;
+}
+
+function writeJsonReport(reportReservation, report) {
+  const serialized = stableStringifyArtifact(report);
+  if (reportReservation) {
+    fs.ftruncateSync(reportReservation.descriptor, 0);
+    fs.writeSync(reportReservation.descriptor, serialized, 0, 'utf8');
+    fs.fsyncSync(reportReservation.descriptor);
+    reportReservation.written = true;
+  }
+  process.stdout.write(serialized);
+}
+
+async function main(argv = process.argv.slice(2), runtime = {}) {
+  const args = parseCliArguments(argv);
+  const { workbookArtifact, retentionArtifact, inputPaths } = validateCliPaths(args);
+  const reportReservation = reserveReportDestination(args.report, inputPaths);
+  let report;
+  let committed = false;
+  try {
+    const options = {
+      databasePath: args.db,
+      workbookArtifact,
+      retentionArtifact,
+    };
+    report = args['dry-run']
+      ? planVocabularyImport(options)
+      : await importVocabularyDatabase({
+        ...options,
+        backupDirectory: args['backup-dir'],
+        reservedOutputPaths: args.report ? [args.report] : [],
+      });
+    committed = !args['dry-run'];
+    try {
+      (runtime.writeJsonReport || writeJsonReport)(reportReservation, report);
+    } catch (error) {
+      if (committed) {
+        throw new Error(
+          `import committed but report write failed; backup path: ${report.backup_path}; ${error.message}`,
+        );
+      }
+      throw error;
+    }
+    return report;
+  } finally {
+    releaseReportReservation(reportReservation, !committed);
+  }
 }
 
 if (require.main === module) {
@@ -818,12 +1168,9 @@ if (require.main === module) {
 }
 
 module.exports = {
-  applyVocabularyImport,
-  applyVocabularyImportToOpenDatabase,
   buildReconciliationPlan,
   contentFingerprint,
   createVerifiedBackup,
-  ensureImporterSchema,
   importVocabularyDatabase,
   main,
   normalizedMatchWord,

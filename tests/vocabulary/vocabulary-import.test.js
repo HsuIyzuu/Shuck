@@ -6,14 +6,15 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const Database = require('better-sqlite3');
 
+const importerModule = require('../../scripts/import-ielts-vocabulary');
 const {
-  applyVocabularyImport,
   contentFingerprint,
   createVerifiedBackup,
   importVocabularyDatabase,
+  main,
   planVocabularyImport,
   timestampedBackupPath,
-} = require('../../scripts/import-ielts-vocabulary');
+} = importerModule;
 
 const workbookArtifact = JSON.parse(
   fs.readFileSync(path.join(__dirname, '../../data/ielts-active-vocabulary.v1.json'), 'utf8'),
@@ -169,10 +170,33 @@ function snapshotVocabularyRows(databasePath) {
   }
 }
 
-test('schema migration conditionally adds importer columns and partial unique index', () => {
+function snapshotWordsSchema(databasePath) {
+  const database = openReadonly(databasePath);
+  try {
+    return database.prepare('PRAGMA table_xinfo(words)').all();
+  } finally {
+    database.close();
+  }
+}
+
+async function runSafeImport(options) {
+  return importVocabularyDatabase({
+    ...options,
+    backupDirectory: options.backupDirectory
+      || fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-safe-import-')),
+  });
+}
+
+test('public importer API does not expose backup-bypassing mutation helpers', () => {
+  assert.equal(Object.hasOwn(importerModule, 'applyVocabularyImport'), false);
+  assert.equal(Object.hasOwn(importerModule, 'applyVocabularyImportToOpenDatabase'), false);
+  assert.equal(Object.hasOwn(importerModule, 'ensureImporterSchema'), false);
+});
+
+test('schema migration conditionally adds importer columns and partial unique index', async () => {
   const databasePath = createDatabase();
 
-  applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
+  await runSafeImport({ databasePath, workbookArtifact, retentionArtifact });
 
   const database = openReadonly(databasePath);
   const columns = new Map(
@@ -188,13 +212,16 @@ test('schema migration conditionally adds importer columns and partial unique in
   assert.match(index.sql, /WHERE source_key IS NOT NULL/i);
   database.close();
 
-  assert.doesNotThrow(() => {
-    applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
-  });
+  await assert.doesNotReject(
+    runSafeImport({ databasePath, workbookArtifact, retentionArtifact }),
+  );
 });
 
-test('schema migration rejects a conflicting importer index definition', () => {
+test('schema migration rejects a conflicting importer index definition', async () => {
   const databasePath = createDatabase();
+  const backupDirectory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'shuck-vocabulary-incompatible-schema-backup-'),
+  );
   const writable = new Database(databasePath);
   writable.exec(`
     ALTER TABLE words ADD COLUMN source_key TEXT;
@@ -202,10 +229,16 @@ test('schema migration rejects a conflicting importer index definition', () => {
   `);
   writable.close();
 
-  assert.throws(
-    () => applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+  await assert.rejects(
+    runSafeImport({
+      databasePath,
+      workbookArtifact,
+      retentionArtifact,
+      backupDirectory,
+    }),
     /source key index.*definition/i,
   );
+  assert.deepEqual(fs.readdirSync(backupDirectory), []);
 
   const database = openReadonly(databasePath);
   const index = database.prepare(
@@ -220,7 +253,7 @@ test('schema migration rejects a conflicting importer index definition', () => {
   database.close();
 });
 
-test('schema migration rejects an importer index with an extra partial predicate', () => {
+test('schema migration rejects an importer index with an extra partial predicate', async () => {
   const databasePath = createDatabase();
   const writable = new Database(databasePath);
   writable.exec(`
@@ -231,8 +264,8 @@ test('schema migration rejects an importer index with an extra partial predicate
   `);
   writable.close();
 
-  assert.throws(
-    () => applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+  await assert.rejects(
+    runSafeImport({ databasePath, workbookArtifact, retentionArtifact }),
     /source key index.*definition/i,
   );
 
@@ -245,10 +278,81 @@ test('schema migration rejects an importer index with an extra partial predicate
   database.close();
 });
 
-test('clean import inserts the complete corpus with exact workbook and retention fields', () => {
+test('dry-run rejects a conflicting importer index without mutation', () => {
+  const databasePath = createDatabase();
+  const writable = new Database(databasePath);
+  writable.exec(`
+    ALTER TABLE words ADD COLUMN source_key TEXT;
+    CREATE INDEX words_source_key_unique ON words(source_key);
+  `);
+  writable.close();
+  const before = fs.readFileSync(databasePath);
+
+  assert.throws(
+    () => planVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+    /source key index.*definition/i,
+  );
+  assert.deepEqual(fs.readFileSync(databasePath), before);
+});
+
+test('dry-run rejects an importer column with the wrong declared type', () => {
+  const databasePath = createDatabase();
+  const writable = new Database(databasePath);
+  writable.exec('ALTER TABLE words ADD COLUMN source_key INTEGER');
+  writable.close();
+  const before = fs.readFileSync(databasePath);
+
+  assert.throws(
+    () => planVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+    /source_key.*declared type.*TEXT/i,
+  );
+  assert.deepEqual(fs.readFileSync(databasePath), before);
+});
+
+test('dry-run rejects generated or hidden importer columns', () => {
+  const databasePath = createDatabase();
+  const writable = new Database(databasePath);
+  writable.exec(`
+    ALTER TABLE words
+    ADD COLUMN source_key TEXT GENERATED ALWAYS AS (lower(word)) VIRTUAL
+  `);
+  writable.close();
+  const before = fs.readFileSync(databasePath);
+
+  assert.throws(
+    () => planVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+    /source_key.*ordinary.*non-generated/i,
+  );
+  assert.deepEqual(fs.readFileSync(databasePath), before);
+});
+
+test('dry-run rejects incompatible source-key nullability and default semantics', () => {
+  const databasePath = createDatabase();
+  const writable = new Database(databasePath);
+  writable.exec(`
+    ALTER TABLE words
+    ADD COLUMN source_key TEXT NOT NULL DEFAULT ''
+  `);
+  writable.close();
+  const before = fs.readFileSync(databasePath);
+
+  assert.throws(
+    () => planVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+    /source_key.*nullable.*NULL default/i,
+  );
+  assert.deepEqual(fs.readFileSync(databasePath), before);
+});
+
+test('clean import inserts the complete corpus with exact workbook and retention fields', async () => {
   const databasePath = createDatabase();
 
-  const report = applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
+  const {
+    backup_path: backupPath,
+    restore_smoke_path: restoreSmokePath,
+    ...report
+  } = await runSafeImport({ databasePath, workbookArtifact, retentionArtifact });
+  assert.ok(fs.existsSync(backupPath));
+  assert.ok(fs.existsSync(restoreSmokePath));
 
   assert.deepEqual(report, {
     existing_rows: 0,
@@ -325,10 +429,10 @@ test('clean import inserts the complete corpus with exact workbook and retention
   database.close();
 });
 
-test('clean import materializes the approved primary strike fingerprint for re-import', () => {
+test('clean import materializes the approved primary strike fingerprint for re-import', async () => {
   const databasePath = createDatabase();
 
-  applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
+  await runSafeImport({ databasePath, workbookArtifact, retentionArtifact });
 
   const database = openReadonly(databasePath);
   const row = database.prepare(
@@ -338,7 +442,7 @@ test('clean import materializes the approved primary strike fingerprint for re-i
   database.close();
 });
 
-test('normal merge adopts a trimmed case-insensitive match and preserves non-workbook fields', () => {
+test('normal merge adopts a trimmed case-insensitive match and preserves non-workbook fields', async () => {
   const databasePath = createDatabase();
   const imported = workbookArtifact.entries.find((entry) => (
     entry.word !== 'strike'
@@ -353,7 +457,7 @@ test('normal merge adopts a trimmed case-insensitive match and preserves non-wor
     word: `  ${imported.word.toUpperCase()}  `,
   });
 
-  const report = applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
+  const report = await runSafeImport({ databasePath, workbookArtifact, retentionArtifact });
 
   assert.equal(report.existing_rows, 1);
   assert.equal(report.inserted_rows, 3855);
@@ -390,7 +494,7 @@ test('normal merge adopts a trimmed case-insensitive match and preserves non-wor
   database.close();
 });
 
-test('blank workbook values preserve richer existing content, mastered, pronunciation, and timestamp', () => {
+test('blank workbook values preserve richer existing content, mastered, pronunciation, and timestamp', async () => {
   const databasePath = createDatabase();
   const imported = workbookArtifact.entries.find((entry) => (
     entry.word !== 'strike'
@@ -419,7 +523,7 @@ test('blank workbook values preserve richer existing content, mastered, pronunci
   `).run('legacy topic', JSON.stringify(['legacy sentence pattern']), 'legacy learning action');
   writable.close();
 
-  applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
+  await runSafeImport({ databasePath, workbookArtifact, retentionArtifact });
 
   const database = openReadonly(databasePath);
   const row = database.prepare('SELECT * FROM words WHERE source_key = ?').get(imported.source_key);
@@ -445,7 +549,7 @@ test('blank workbook values preserve richer existing content, mastered, pronunci
   database.close();
 });
 
-test('six approved strike fingerprints reconcile one-to-one without a seventh sense', () => {
+test('six approved strike fingerprints reconcile one-to-one without a seventh sense', async () => {
   const databasePath = createDatabase();
   const workbookStrike = workbookArtifact.entries.find((entry) => entry.word === 'strike');
   const retentionStrikes = retentionArtifact.entries.filter((entry) => entry.word === 'strike');
@@ -482,7 +586,7 @@ test('six approved strike fingerprints reconcile one-to-one without a seventh se
     preserved.set(entry.expectedSourceKey, values);
   }
 
-  const report = applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
+  const report = await runSafeImport({ databasePath, workbookArtifact, retentionArtifact });
 
   assert.equal(report.existing_rows, 6);
   assert.equal(report.inserted_rows, 3850);
@@ -525,9 +629,9 @@ test('six approved strike fingerprints reconcile one-to-one without a seventh se
   database.close();
 });
 
-test('corrupted source-keyed strike fingerprint aborts dry-run and import without mutation', () => {
+test('corrupted source-keyed strike fingerprint aborts dry-run and import without mutation', async () => {
   const databasePath = createApprovedCurrentDatabase();
-  applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
+  await runSafeImport({ databasePath, workbookArtifact, retentionArtifact });
   const workbookStrike = workbookArtifact.entries.find((entry) => entry.word === 'strike');
   const writable = new Database(databasePath);
   writable.prepare(`
@@ -549,16 +653,16 @@ test('corrupted source-keyed strike fingerprint aborts dry-run and import withou
   );
   assert.deepEqual(snapshotVocabularyRows(databasePath), before);
 
-  assert.throws(
-    () => applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+  await assert.rejects(
+    runSafeImport({ databasePath, workbookArtifact, retentionArtifact }),
     /source-keyed strike.*fingerprint/i,
   );
   assert.deepEqual(snapshotVocabularyRows(databasePath), before);
 });
 
-test('swapped source-keyed strike fingerprints abort dry-run and import without mutation', () => {
+test('swapped source-keyed strike fingerprints abort dry-run and import without mutation', async () => {
   const databasePath = createApprovedCurrentDatabase();
-  applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact });
+  await runSafeImport({ databasePath, workbookArtifact, retentionArtifact });
   const workbookStrike = workbookArtifact.entries.find((entry) => entry.word === 'strike');
   const retentionStrike = retentionArtifact.entries.find((entry) => entry.word === 'strike');
   const writable = new Database(databasePath);
@@ -585,21 +689,21 @@ test('swapped source-keyed strike fingerprints abort dry-run and import without 
   );
   assert.deepEqual(snapshotVocabularyRows(databasePath), before);
 
-  assert.throws(
-    () => applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+  await assert.rejects(
+    runSafeImport({ databasePath, workbookArtifact, retentionArtifact }),
     /source-keyed strike.*fingerprint/i,
   );
   assert.deepEqual(snapshotVocabularyRows(databasePath), before);
 });
 
-test('ambiguous non-strike reconciliation aborts before schema or content mutation', () => {
+test('ambiguous non-strike reconciliation aborts before schema or content mutation', async () => {
   const databasePath = createDatabase();
   const imported = workbookArtifact.entries.find((entry) => entry.word !== 'strike');
   insertLegacyWord(databasePath, { word: imported.word, hint: 'first' });
   insertLegacyWord(databasePath, { word: imported.word.toUpperCase(), hint: 'second' });
 
-  assert.throws(
-    () => applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+  await assert.rejects(
+    runSafeImport({ databasePath, workbookArtifact, retentionArtifact }),
     /ambiguous.*reconciliation/i,
   );
 
@@ -617,7 +721,7 @@ test('ambiguous non-strike reconciliation aborts before schema or content mutati
   database.close();
 });
 
-test('ambiguous non-strike reconciliation aborts when one duplicate is already source-keyed', () => {
+test('ambiguous non-strike reconciliation aborts when one duplicate is already source-keyed', async () => {
   const databasePath = createDatabase();
   const imported = workbookArtifact.entries.find((entry) => entry.word !== 'strike');
   insertLegacyWord(databasePath, { word: imported.word, hint: 'source-keyed' });
@@ -636,8 +740,8 @@ test('ambiguous non-strike reconciliation aborts when one duplicate is already s
   );
   writable.close();
 
-  assert.throws(
-    () => applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+  await assert.rejects(
+    runSafeImport({ databasePath, workbookArtifact, retentionArtifact }),
     /ambiguous.*reconciliation/i,
   );
 
@@ -660,7 +764,7 @@ test('ambiguous non-strike reconciliation aborts when one duplicate is already s
   database.close();
 });
 
-test('source-keyed row with the wrong normalized word aborts before mutation', () => {
+test('source-keyed row with the wrong normalized word aborts before mutation', async () => {
   const databasePath = createDatabase();
   const imported = workbookArtifact.entries.find((entry) => entry.word !== 'strike');
   insertLegacyWord(databasePath, {
@@ -678,8 +782,8 @@ test('source-keyed row with the wrong normalized word aborts before mutation', (
   writable.prepare('UPDATE words SET source_key = ?').run(imported.source_key);
   writable.close();
 
-  assert.throws(
-    () => applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+  await assert.rejects(
+    runSafeImport({ databasePath, workbookArtifact, retentionArtifact }),
     /source_key.*word identity/i,
   );
 
@@ -765,7 +869,7 @@ test('verified backup restores through SQLite backup and passes integrity and re
   restored.close();
 });
 
-test('invalid artifact rollback leaves schema and content unchanged', () => {
+test('invalid artifact rollback leaves schema and content unchanged', async () => {
   const databasePath = createDatabase();
   insertLegacyWord(databasePath, { word: 'rollback sentinel', hint: 'unchanged' });
   const invalidWorkbook = {
@@ -773,8 +877,8 @@ test('invalid artifact rollback leaves schema and content unchanged', () => {
     row_count: workbookArtifact.row_count + 1,
   };
 
-  assert.throws(
-    () => applyVocabularyImport({
+  await assert.rejects(
+    runSafeImport({
       databasePath,
       workbookArtifact: invalidWorkbook,
       retentionArtifact,
@@ -792,7 +896,7 @@ test('invalid artifact rollback leaves schema and content unchanged', () => {
   database.close();
 });
 
-test('internally consistent but unapproved workbook artifact is rejected before mutation', () => {
+test('internally consistent but unapproved workbook artifact is rejected before mutation', async () => {
   const databasePath = createDatabase();
   const entry = workbookArtifact.entries[0];
   const unapprovedWorkbook = {
@@ -806,8 +910,8 @@ test('internally consistent but unapproved workbook artifact is rejected before 
     },
   };
 
-  assert.throws(
-    () => applyVocabularyImport({
+  await assert.rejects(
+    runSafeImport({
       databasePath,
       workbookArtifact: unapprovedWorkbook,
       retentionArtifact,
@@ -824,7 +928,7 @@ test('internally consistent but unapproved workbook artifact is rejected before 
   database.close();
 });
 
-test('invalid retention artifact content rollback leaves schema and content unchanged', () => {
+test('invalid retention artifact content rollback leaves schema and content unchanged', async () => {
   const databasePath = createDatabase();
   insertLegacyWord(databasePath, { word: 'retention rollback sentinel', hint: 'unchanged' });
   const invalidRetention = {
@@ -834,8 +938,8 @@ test('invalid retention artifact content rollback leaves schema and content unch
     )),
   };
 
-  assert.throws(
-    () => applyVocabularyImport({
+  await assert.rejects(
+    runSafeImport({
       databasePath,
       workbookArtifact,
       retentionArtifact: invalidRetention,
@@ -855,15 +959,15 @@ test('invalid retention artifact content rollback leaves schema and content unch
   database.close();
 });
 
-test('unmatched existing row aborts rather than creating a divergent final corpus', () => {
+test('unmatched existing row aborts rather than creating a divergent final corpus', async () => {
   const databasePath = createDatabase();
   insertLegacyWord(databasePath, {
     word: 'private unmatched card',
     tags: ['mastered', 'custom'],
   });
 
-  assert.throws(
-    () => applyVocabularyImport({ databasePath, workbookArtifact, retentionArtifact }),
+  await assert.rejects(
+    runSafeImport({ databasePath, workbookArtifact, retentionArtifact }),
     /unmatched existing vocabulary rows/i,
   );
 
@@ -877,6 +981,101 @@ test('unmatched existing row aborts rather than creating a divergent final corpu
     false,
   );
   database.close();
+});
+
+test('exact postcondition rolls back an AFTER INSERT trigger that rewrites an approved source key', async () => {
+  const databasePath = createDatabase();
+  const rewritten = workbookArtifact.entries.find((entry) => entry.word !== 'strike');
+  const writable = new Database(databasePath);
+  writable.exec(`
+    ALTER TABLE words ADD COLUMN level TEXT;
+    ALTER TABLE words ADD COLUMN topic TEXT;
+    ALTER TABLE words ADD COLUMN sentence_pattern TEXT;
+    ALTER TABLE words ADD COLUMN learning_action TEXT;
+    ALTER TABLE words ADD COLUMN source_key TEXT;
+    CREATE UNIQUE INDEX words_source_key_unique
+    ON words(source_key) WHERE source_key IS NOT NULL;
+    CREATE TRIGGER rewrite_imported_source_key
+    AFTER INSERT ON words
+    WHEN NEW.source_key = '${rewritten.source_key.replaceAll("'", "''")}'
+    BEGIN
+      UPDATE words
+      SET source_key = 'adversarial:replacement-key'
+      WHERE id = NEW.id;
+    END;
+  `);
+  writable.close();
+  const rowsBefore = snapshotVocabularyRows(databasePath);
+  const schemaBefore = snapshotWordsSchema(databasePath);
+
+  await assert.rejects(
+    runSafeImport({ databasePath, workbookArtifact, retentionArtifact }),
+    /approved source key.*mapping|post-import.*mapping/i,
+  );
+
+  assert.deepEqual(snapshotVocabularyRows(databasePath), rowsBefore);
+  assert.deepEqual(snapshotWordsSchema(databasePath), schemaBefore);
+});
+
+test('exact postcondition rolls back an AFTER UPDATE trigger that rewrites an approved word', async () => {
+  const databasePath = createApprovedCurrentDatabase();
+  const writable = new Database(databasePath);
+  writable.exec(`
+    CREATE TRIGGER rewrite_updated_word
+    AFTER UPDATE OF source ON words
+    WHEN lower(trim(NEW.word)) = 'mitigate'
+    BEGIN
+      UPDATE words
+      SET word = 'adversarial rewritten word'
+      WHERE id = NEW.id;
+    END;
+  `);
+  writable.close();
+  const rowsBefore = snapshotVocabularyRows(databasePath);
+  const schemaBefore = snapshotWordsSchema(databasePath);
+
+  await assert.rejects(
+    runSafeImport({ databasePath, workbookArtifact, retentionArtifact }),
+    /approved source key.*mapping|post-import.*mapping/i,
+  );
+
+  assert.deepEqual(snapshotVocabularyRows(databasePath), rowsBefore);
+  assert.deepEqual(snapshotWordsSchema(databasePath), schemaBefore);
+});
+
+test('permanent mid-import trigger failure rolls back partial rows and schema migration', async () => {
+  const databasePath = createDatabase();
+  const backupDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-mid-import-'));
+  const triggerEntry = workbookArtifact.entries[100];
+  const writable = new Database(databasePath);
+  writable.exec(`
+    CREATE TRIGGER fail_mid_import
+    AFTER INSERT ON words
+    WHEN NEW.word = '${triggerEntry.word.replaceAll("'", "''")}'
+    BEGIN
+      SELECT RAISE(ABORT, 'forced permanent mid-import failure');
+    END;
+  `);
+  writable.close();
+  const rowsBefore = snapshotVocabularyRows(databasePath);
+  const schemaBefore = snapshotWordsSchema(databasePath);
+
+  await assert.rejects(
+    runSafeImport({
+      databasePath,
+      workbookArtifact,
+      retentionArtifact,
+      backupDirectory,
+    }),
+    /forced permanent mid-import failure/i,
+  );
+
+  assert.deepEqual(snapshotVocabularyRows(databasePath), rowsBefore);
+  assert.deepEqual(snapshotWordsSchema(databasePath), schemaBefore);
+  assert.equal(
+    fs.readdirSync(backupDirectory).filter((name) => name.endsWith('.backup.db')).length,
+    1,
+  );
 });
 
 test('real import creates a verified backup before mutation and is idempotent on re-import', async () => {
@@ -1067,6 +1266,112 @@ test('CLI report rejects direct, symlink, and hardlink aliases of the database',
   database.close();
 });
 
+test('CLI rejects a directory report destination before backup or database mutation', () => {
+  const databasePath = createDatabase();
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-report-directory-'));
+  const reportDirectory = path.join(directory, 'report-target');
+  const backupDirectory = path.join(directory, 'backups');
+  fs.mkdirSync(reportDirectory);
+  fs.mkdirSync(backupDirectory);
+  const before = fs.readFileSync(databasePath);
+
+  const result = spawnSync(process.execPath, [
+    IMPORTER_PATH,
+    '--db', databasePath,
+    '--backup-dir', backupDirectory,
+    '--report', reportDirectory,
+  ], { encoding: 'utf8' });
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /report.*regular file/i);
+  assert.deepEqual(fs.readFileSync(databasePath), before);
+  assert.deepEqual(fs.readdirSync(backupDirectory), []);
+  const database = openReadonly(databasePath);
+  assert.equal(database.prepare('SELECT COUNT(*) AS count FROM words').get().count, 0);
+  assert.equal(
+    database.prepare('PRAGMA table_info(words)').all().some((column) => column.name === 'source_key'),
+    false,
+  );
+  database.close();
+});
+
+test('CLI rejects a dangling report symlink as an occupied unsafe destination', () => {
+  const databasePath = createDatabase();
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-report-dangling-'));
+  const reportPath = path.join(directory, 'report.json');
+  fs.symlinkSync(path.join(directory, 'missing-target.json'), reportPath);
+  const before = fs.readFileSync(databasePath);
+
+  const result = spawnSync(process.execPath, [
+    IMPORTER_PATH,
+    '--db', databasePath,
+    '--report', reportPath,
+  ], { encoding: 'utf8' });
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /report.*dangling symbolic link/i);
+  assert.deepEqual(fs.readFileSync(databasePath), before);
+  assert.equal(fs.lstatSync(reportPath).isSymbolicLink(), true);
+});
+
+test('CLI rejects a special-file report destination before backup or database mutation', (context) => {
+  if (process.platform === 'win32') {
+    context.skip('special-file path is POSIX-specific');
+    return;
+  }
+  const databasePath = createDatabase();
+  const backupDirectory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'shuck-vocabulary-special-report-backup-'),
+  );
+  const before = fs.readFileSync(databasePath);
+
+  const result = spawnSync(process.execPath, [
+    IMPORTER_PATH,
+    '--db', databasePath,
+    '--backup-dir', backupDirectory,
+    '--report', '/dev/null',
+  ], { encoding: 'utf8' });
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /report.*regular file/i);
+  assert.deepEqual(fs.readFileSync(databasePath), before);
+  assert.deepEqual(fs.readdirSync(backupDirectory), []);
+});
+
+test('CLI rejects an unwritable regular report before backup or database mutation', (context) => {
+  if (process.platform === 'win32') {
+    context.skip('POSIX file modes are required');
+    return;
+  }
+  const databasePath = createDatabase();
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-unwritable-report-'));
+  const backupDirectory = path.join(directory, 'backups');
+  const reportPath = path.join(directory, 'report.json');
+  fs.mkdirSync(backupDirectory);
+  fs.writeFileSync(reportPath, 'preserve me', { mode: 0o400 });
+  try {
+    fs.accessSync(reportPath, fs.constants.W_OK);
+    context.skip('current user can write a mode-0400 file');
+    return;
+  } catch {
+    // Expected for an ordinary non-root test user.
+  }
+  const before = fs.readFileSync(databasePath);
+
+  const result = spawnSync(process.execPath, [
+    IMPORTER_PATH,
+    '--db', databasePath,
+    '--backup-dir', backupDirectory,
+    '--report', reportPath,
+  ], { encoding: 'utf8' });
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /report.*writable regular file/i);
+  assert.deepEqual(fs.readFileSync(databasePath), before);
+  assert.equal(fs.readFileSync(reportPath, 'utf8'), 'preserve me');
+  assert.deepEqual(fs.readdirSync(backupDirectory), []);
+});
+
 test('timestamped backup path excludes reserved report and restore-smoke paths', () => {
   const databasePath = createDatabase();
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-reserved-backup-'));
@@ -1087,6 +1392,57 @@ test('timestamped backup path excludes reserved report and restore-smoke paths',
       [`${firstCandidate}.restore-smoke.db`],
       timestamp,
     ),
+    path.join(directory, `${path.basename(databasePath)}.20260729T030405-1.backup.db`),
+  );
+});
+
+test('timestamped backup path treats a dangling symlink as occupied', () => {
+  const databasePath = createDatabase();
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-dangling-backup-'));
+  const timestamp = new Date('2026-07-29T03:04:05.000Z');
+  const firstCandidate = path.join(
+    directory,
+    `${path.basename(databasePath)}.20260729T030405.backup.db`,
+  );
+  fs.symlinkSync(path.join(directory, 'missing-backup-target.db'), firstCandidate);
+
+  assert.equal(
+    timestampedBackupPath(databasePath, directory, [], timestamp),
+    path.join(directory, `${path.basename(databasePath)}.20260729T030405-1.backup.db`),
+  );
+});
+
+test('timestamped backup path protects case aliases on case-insensitive filesystems', (context) => {
+  const databasePath = createDatabase();
+  const rootDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-case-alias-'));
+  const directory = path.join(rootDirectory, '12345');
+  fs.mkdirSync(directory);
+  const probePath = path.join(rootDirectory, 'CaseProbe');
+  const probeAlias = path.join(rootDirectory, 'caseprobe');
+  fs.writeFileSync(probePath, 'probe');
+  let caseInsensitive = false;
+  try {
+    const original = fs.statSync(probePath);
+    const alias = fs.statSync(probeAlias);
+    caseInsensitive = original.dev === alias.dev && original.ino === alias.ino;
+  } catch {
+    // This filesystem is case-sensitive.
+  }
+  fs.unlinkSync(probePath);
+  if (!caseInsensitive) {
+    context.skip('filesystem is case-sensitive');
+    return;
+  }
+
+  const timestamp = new Date('2026-07-29T03:04:05.000Z');
+  const firstCandidate = path.join(
+    directory,
+    `${path.basename(databasePath)}.20260729T030405.backup.db`,
+  );
+  const reportAlias = path.join(directory, path.basename(firstCandidate).toUpperCase());
+
+  assert.equal(
+    timestampedBackupPath(databasePath, directory, [reportAlias], timestamp),
     path.join(directory, `${path.basename(databasePath)}.20260729T030405-1.backup.db`),
   );
 });
@@ -1116,6 +1472,32 @@ test('CLI real import writes backup and restore paths into its JSON report', () 
   assert.equal(restored.pragma('integrity_check', { simple: true }), 'ok');
   assert.equal(restored.prepare('SELECT COUNT(*) AS count FROM words').get().count, 0);
   restored.close();
+});
+
+test('unexpected post-commit report failure names the committed state and backup path', async () => {
+  const databasePath = createDatabase();
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-report-failure-'));
+  const reportPath = path.join(directory, 'report.json');
+  await assert.rejects(
+    main([
+      '--db', databasePath,
+      '--backup-dir', directory,
+      '--report', reportPath,
+    ], {
+      writeJsonReport() {
+        throw new Error('simulated report persistence failure');
+      },
+    }),
+    /import committed.*backup path: .*\.backup\.db.*simulated report persistence failure/i,
+  );
+
+  const database = openReadonly(databasePath);
+  assert.equal(database.prepare('SELECT COUNT(*) AS count FROM words').get().count, 3856);
+  database.close();
+  assert.equal(
+    fs.readdirSync(directory).filter((name) => name.endsWith('.backup.db')).length,
+    1,
+  );
 });
 
 test('package scripts expose argument-forwarding vocabulary import commands', () => {
