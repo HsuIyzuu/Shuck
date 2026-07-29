@@ -114,7 +114,7 @@ test('validateArtifact enforces every entry field and its required type', () => 
 test('validateArtifact rejects generation-time metadata', () => {
   const artifact = normalizeWorkbookRows(rows, metadata);
 
-  for (const key of ['generation_timestamp', 'generated_at']) {
+  for (const key of ['generation_timestamp', 'generated_at', 'timestamp', 'unexpected_metadata']) {
     assert.throws(
       () => validateArtifact({ ...artifact, [key]: '2026-07-29T00:00:00.000Z' }),
       new RegExp(key),
