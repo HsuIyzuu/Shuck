@@ -334,6 +334,38 @@ test('word search includes legacy hint and definition fallbacks shown by seriali
   }
 });
 
+test('word search independently matches distinct rich and legacy alias text', async () => {
+  const { baseUrl, close, dbPath } = await createTestServer();
+
+  try {
+    const db = new Database(dbPath);
+    db.prepare(
+      `INSERT INTO words (word, hint, def, chinese_meaning, english_definition)
+       VALUES (?, ?, ?, ?, ?)`
+    ).run(
+      'Mixed aliases',
+      'NeedleLegacyHintOnly',
+      'NeedleLegacyDefinitionOnly',
+      'NeedleRichMeaningOnly',
+      'NeedleRichDefinitionOnly'
+    );
+    db.close();
+
+    for (const q of [
+      'needlelegacyhintonly',
+      'needlelegacydefinitiononly',
+      'needlerichmeaningonly',
+      'needlerichdefinitiononly',
+    ]) {
+      const result = await requestJson(baseUrl, `/api/words?q=${q}`);
+      assert.equal(result.response.status, 200);
+      assert.deepEqual(result.body.data.items.map((word) => word.word), ['Mixed aliases']);
+    }
+  } finally {
+    await close();
+  }
+});
+
 test('legacy tag query maps mastered and all while unsupported filters are rejected', async () => {
   const { baseUrl, close } = await createTestServer();
 

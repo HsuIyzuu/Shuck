@@ -1133,8 +1133,10 @@ function createApp(options = {}) {
       where.push(
         `(
           lower(COALESCE(words.word, '')) LIKE ? OR
-          lower(COALESCE(NULLIF(words.chinese_meaning, ''), words.hint, '')) LIKE ? OR
-          lower(COALESCE(NULLIF(words.english_definition, ''), words.def, '')) LIKE ? OR
+          lower(COALESCE(words.chinese_meaning, '')) LIKE ? OR
+          lower(COALESCE(words.hint, '')) LIKE ? OR
+          lower(COALESCE(words.english_definition, '')) LIKE ? OR
+          lower(COALESCE(words.def, '')) LIKE ? OR
           lower(COALESCE(words.notes, '')) LIKE ? OR
           lower(COALESCE(words.topic, '')) LIKE ? OR
           lower(COALESCE(words.sentence_pattern, '')) LIKE ? OR
@@ -1143,7 +1145,7 @@ function createApp(options = {}) {
           lower(COALESCE(words.synonyms, '')) LIKE ?
         )`
       );
-      params.push(...Array(9).fill(`%${query.q}%`));
+      params.push(...Array(11).fill(`%${query.q}%`));
     }
 
     if (cursor) {
