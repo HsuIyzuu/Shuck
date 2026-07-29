@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { spawnSync } = require('node:child_process');
+const Database = require('better-sqlite3');
 
 const {
   normalizeWorkbookRows,
@@ -15,17 +16,17 @@ const {
 const fixturePath = path.join(__dirname, '../fixtures/ielts-vocabulary-rows.json');
 const expectedPath = path.join(__dirname, '../fixtures/ielts-vocabulary-artifact.expected.json');
 const EXPECTED_WORKBOOK_SHA256 = 'c822f7c1412342e69d0294e706b3bdeaf37e6a01818abfe387940bf9f64ee16f';
+const APPROVED_RETENTION_ENTRIES = JSON.parse(fs.readFileSync(path.join(__dirname, '../../data/vocabulary-retention.v1.json'), 'utf8')).entries;
 const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
 const rows = fixture.valid_rows;
 const metadata = {
   workbook_sha256: 'a'.repeat(64),
   worksheet_name: 'IELTS Active Vocabulary',
 };
-const BUNDLED_NODE = '/Users/hsuiyzuu/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node';
-const BUNDLED_NODE_MODULES = '/Users/hsuiyzuu/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules';
+const ROOT_NODE_MODULES = path.join(__dirname, '../../node_modules');
 const GENERATOR_PATH = path.join(__dirname, '../../scripts/build-ielts-vocabulary-artifact.mjs');
 
-function stageGeneratorThroughSymlink(t) {
+function stageGeneratorThroughSymlink(t, nodeModules = ROOT_NODE_MODULES) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ielts-vocab-cli-'));
   const realStage = path.join(root, 'real-stage');
   const linkedStage = path.join(root, 'linked-stage');
@@ -33,7 +34,7 @@ function stageGeneratorThroughSymlink(t) {
   fs.mkdirSync(path.join(realStage, 'lib'), { recursive: true });
   fs.copyFileSync(GENERATOR_PATH, path.join(realStage, 'scripts/build-ielts-vocabulary-artifact.mjs'));
   fs.copyFileSync(path.join(__dirname, '../../lib/vocabulary-artifact.js'), path.join(realStage, 'lib/vocabulary-artifact.js'));
-  fs.symlinkSync(BUNDLED_NODE_MODULES, path.join(realStage, 'node_modules'), 'dir');
+  fs.symlinkSync(nodeModules, path.join(realStage, 'node_modules'), 'dir');
   fs.symlinkSync(realStage, linkedStage, 'dir');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return { root, linkedStage, scriptPath: path.join(linkedStage, 'scripts/build-ielts-vocabulary-artifact.mjs') };
@@ -41,13 +42,18 @@ function stageGeneratorThroughSymlink(t) {
 
 function createRetentionFixtureDatabase(databasePath) {
   const ids = [1, 3, 18, 19, 20, 21, 22];
-  const words = ['eloquent', 'pervasive', 'strike', 'strike', 'strike', 'strike', 'strike'];
-  const sql = [
-    'CREATE TABLE words (id INTEGER PRIMARY KEY, word TEXT, pos TEXT, hint TEXT, def TEXT, ex TEXT, part_of_speech TEXT, chinese_meaning TEXT, english_definition TEXT, example_sentence TEXT, collocations TEXT, synonyms TEXT, notes TEXT);',
-    ...ids.map((id, index) => `INSERT INTO words (id, word, pos, hint, def, ex) VALUES (${id}, '${words[index]}', 'verb', 'meaning ${id}', 'definition ${id}', 'example ${id}');`),
-  ].join('\n');
-  const result = spawnSync('sqlite3', [databasePath, sql], { encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr);
+  const database = new Database(databasePath);
+  database.exec('CREATE TABLE words (id INTEGER PRIMARY KEY, word TEXT, pos TEXT, hint TEXT, def TEXT, ex TEXT, part_of_speech TEXT, chinese_meaning TEXT, english_definition TEXT, example_sentence TEXT, collocations TEXT, synonyms TEXT, notes TEXT);');
+  const insert = database.prepare('INSERT INTO words (id, word, pos, hint, def, ex, collocations, synonyms, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  for (const [index, id] of ids.entries()) {
+    const entry = APPROVED_RETENTION_ENTRIES[index];
+    insert.run(
+      id, entry.word, entry.part_of_speech, entry.chinese_meaning,
+      entry.english_definition, entry.example_sentence,
+      JSON.stringify(entry.collocations), JSON.stringify(entry.synonyms), entry.notes,
+    );
+  }
+  database.close();
 }
 
 test('normalizeWorkbookRows produces the deterministic representative artifact', () => {
@@ -239,7 +245,7 @@ test('symlinked staged generator executes its CLI and reports invalid workbook i
   const retentionOutputPath = path.join(root, 'retention.json');
   createRetentionFixtureDatabase(databasePath);
 
-  const retentionRun = spawnSync(BUNDLED_NODE, [
+  const retentionRun = spawnSync(process.execPath, [
     scriptPath,
     '--retention-input', databasePath,
     '--retention-output', retentionOutputPath,
@@ -248,7 +254,7 @@ test('symlinked staged generator executes its CLI and reports invalid workbook i
   assert.ok(fs.existsSync(retentionOutputPath));
   assert.equal(JSON.parse(fs.readFileSync(retentionOutputPath, 'utf8')).entries.length, 7);
 
-  const invalidWorkbookRun = spawnSync(BUNDLED_NODE, [
+  const invalidWorkbookRun = spawnSync(process.execPath, [
     scriptPath,
     '--input', path.join(root, 'missing.xlsx'),
     '--output', path.join(root, 'missing-output.json'),
@@ -272,8 +278,94 @@ test('selectVocabularyWorksheet chooses the exact worksheet name regardless of t
     catch (error) { if (/Vocabulary Database/.test(error.message)) process.exit(0); }
     process.exit(1);
   `;
-  const result = spawnSync(BUNDLED_NODE, ['--input-type=module', '--eval', probe], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', probe], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
+});
+
+test('retention export rejects an approved ID whose word is not the approved snapshot word', (t) => {
+  const { root, scriptPath } = stageGeneratorThroughSymlink(t);
+  const databasePath = path.join(root, 'private-retention.db');
+  const outputPath = path.join(root, 'private-retention.json');
+  createRetentionFixtureDatabase(databasePath);
+  const database = new Database(databasePath);
+  database.prepare('UPDATE words SET word = ? WHERE id = 18').run('private-card');
+  database.close();
+
+  const result = spawnSync(process.execPath, [
+    scriptPath,
+    '--retention-input', databasePath,
+    '--retention-output', outputPath,
+  ], { encoding: 'utf8' });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /approved retention snapshot/i);
+  assert.equal(fs.existsSync(outputPath), false);
+});
+
+test('retention validator locks the approved source keys and full content digest', (t) => {
+  const { scriptPath } = stageGeneratorThroughSymlink(t);
+  const artifactUrl = pathToFileURL(path.join(__dirname, '../../data/vocabulary-retention.v1.json')).href;
+  const moduleUrl = pathToFileURL(scriptPath).href;
+  const probe = `
+    import fs from 'node:fs';
+    import { validateRetentionArtifact } from ${JSON.stringify(moduleUrl)};
+    const artifact = JSON.parse(fs.readFileSync(new URL(${JSON.stringify(artifactUrl)}), 'utf8'));
+    artifact.entries[0].notes = 'unexpected change';
+    try { validateRetentionArtifact(artifact); } catch (error) {
+      if (/approved retention snapshot/i.test(error.message)) process.exit(0);
+    }
+    process.exit(1);
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', probe], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('retention-only CLI is dependency-light and rejects ambiguous or invalid flag combinations', (t) => {
+  const { root, scriptPath } = stageGeneratorThroughSymlink(t);
+  const databasePath = path.join(root, 'retention.db');
+  createRetentionFixtureDatabase(databasePath);
+
+  const retentionOnly = spawnSync(process.execPath, [scriptPath, '--retention-input', databasePath], { encoding: 'utf8' });
+  assert.equal(retentionOnly.status, 0, retentionOnly.stderr);
+  assert.match(retentionOnly.stdout, /local-vocabulary-retention/);
+
+  for (const [args, message] of [
+    [['--unknown', 'value'], /unknown argument/i],
+    [['--output', 'out.json'], /--output requires --input/i],
+    [['--input', 'file.xlsx', '--output', 'out.json', '--retention-input', databasePath], /both artifacts require explicit output paths/i],
+    [['--input', 'file.xlsx', '--retention-input', databasePath], /both artifacts require explicit output paths/i],
+  ]) {
+    const result = spawnSync(process.execPath, [scriptPath, ...args], { encoding: 'utf8' });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, message);
+  }
+});
+
+test('workbook mode without the workspace dependency reports the staged-runtime instruction', (t) => {
+  const { root, scriptPath } = stageGeneratorThroughSymlink(t);
+  const inputPath = path.join(root, 'input.xlsx');
+  fs.writeFileSync(inputPath, 'not a workbook');
+
+  const result = spawnSync(process.execPath, [
+    scriptPath,
+    '--input', inputPath,
+    '--output', path.join(root, 'output.json'),
+  ], { encoding: 'utf8' });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /requires @oai\/artifact-tool.*staged workspace-dependency workflow/i);
+});
+
+test('real workbook generation is opt-in through workspace dependency environment variables', {
+  skip: !(process.env.VOCAB_ARTIFACT_NODE && process.env.VOCAB_ARTIFACT_NODE_MODULES && process.env.VOCAB_ARTIFACT_INPUT),
+}, (t) => {
+  const { root, scriptPath } = stageGeneratorThroughSymlink(t, process.env.VOCAB_ARTIFACT_NODE_MODULES);
+  const outputPath = path.join(root, 'workbook.json');
+  const result = spawnSync(process.env.VOCAB_ARTIFACT_NODE, [
+    scriptPath,
+    '--input', process.env.VOCAB_ARTIFACT_INPUT,
+    '--output', outputPath,
+  ], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(outputPath, 'utf8')).row_count, 3849);
 });
 
 test('committed IELTS workbook artifact has the complete validated corpus', () => {
