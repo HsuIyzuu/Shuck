@@ -1,3 +1,13 @@
+import {
+  VocabularyCursorError,
+  VocabularyQueryError,
+  decodeCursor,
+  encodeCursor,
+  normalizeLimit,
+  normalizeVocabularyQuery,
+  queryFingerprint,
+} from "./vocabulary-query.js";
+
 function json(data, status = 200) {
   return Response.json(data, { status });
 }
@@ -18,7 +28,17 @@ function safeJsonParse(value, fallback) {
   }
 }
 
+function normalizeLevelForWrite(value, defaultLevel) {
+  if (value === undefined && defaultLevel) {
+    return defaultLevel;
+  }
+  if (typeof value !== "string") return null;
+  const level = String(value).trim().toUpperCase();
+  return ["A", "B", "C"].includes(level) ? level : null;
+}
+
 function serializeWord(row) {
+  const { cursor_normalized_word: _cursorNormalizedWord, ...serializedRow } = row;
   const tags = Array.isArray(row.tags) ? row.tags : safeJsonParse(row.tags, []);
   const pronunciation =
     row.audio_url || row.phonetic_text || row.pronunciation_audio_url || row.pronunciation_phonetic_text
@@ -31,7 +51,7 @@ function serializeWord(row) {
       : null;
 
   return {
-    ...row,
+    ...serializedRow,
     pos: row.pos || row.part_of_speech || "",
     hint: row.hint || row.chinese_meaning || "",
     def: row.def || row.english_definition || "",
@@ -46,6 +66,11 @@ function serializeWord(row) {
     synonyms: safeJsonParse(row.synonyms, []),
     notes: row.notes || "",
     source: row.source || "",
+    level: normalizeLevelForWrite(row.level) || "C",
+    topic: row.topic || "",
+    sentence_pattern: safeJsonParse(row.sentence_pattern, []),
+    learning_action: row.learning_action || "",
+    source_key: row.source_key || null,
     pronunciation,
     tags,
     updated_at: row.updated_at || row.added || null,
@@ -74,7 +99,8 @@ async function readBody(request) {
 }
 
 const WORD_SELECT = `
-  SELECT words.*, pronunciations.id AS pronunciation_asset_id,
+  SELECT words.*, lower(words.word) AS cursor_normalized_word,
+         pronunciations.id AS pronunciation_asset_id,
          pronunciations.part_of_speech AS pronunciation_part_of_speech,
          pronunciations.phonetic_text AS pronunciation_phonetic_text,
          pronunciations.audio_url AS pronunciation_audio_url
@@ -95,6 +121,10 @@ const VOCAB_DRAFT_FIELDS = [
   "synonyms",
   "notes",
   "tags",
+  "level",
+  "topic",
+  "sentence_pattern",
+  "learning_action",
 ];
 
 function serializeDraft(row) {
@@ -128,6 +158,7 @@ function normalizeDraftCard(input = {}, fallback = {}) {
     collocations: Array.isArray(payload.collocations) ? payload.collocations : [],
     synonyms: Array.isArray(payload.synonyms) ? payload.synonyms : [],
     tags: Array.isArray(payload.tags) ? payload.tags : [],
+    level: normalizeLevelForWrite(payload.level, "C"),
   };
 }
 
@@ -281,13 +312,15 @@ function changeCount(result) {
 }
 
 async function insertConfirmedWord(db, payload, tags, pronunciationId = null) {
+  const level = normalizeLevelForWrite(payload.level, "C");
   const result = await run(
     db,
     `INSERT INTO words (
       word, pos, hint, def, ex, tags, part_of_speech, ielts_usage, register,
       chinese_meaning, english_definition, example_sentence, collocations,
-      synonyms, notes, source, pronunciation_id, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      synonyms, notes, source, pronunciation_id, level, topic, sentence_pattern,
+      learning_action, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
     payload.word,
     payload.part_of_speech || "",
     payload.chinese_meaning || "",
@@ -305,6 +338,10 @@ async function insertConfirmedWord(db, payload, tags, pronunciationId = null) {
     payload.notes || "",
     payload.source || payload.context || "",
     pronunciationId,
+    level,
+    payload.topic || "",
+    JSON.stringify(Array.isArray(payload.sentence_pattern) ? payload.sentence_pattern : []),
+    payload.learning_action || "",
   );
   return first(db, `${WORD_SELECT} WHERE words.id = ?`, lastRowId(result));
 }
@@ -319,28 +356,174 @@ export async function handleShuckApi(request, env) {
   const method = request.method.toUpperCase();
   const db = env.DB;
 
+  if (path === "/api/words/stats" && method === "GET") {
+    const stats = await first(
+      db,
+      `SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN upper(trim(COALESCE(level, ''))) = 'A' THEN 1 ELSE 0 END) AS level_a,
+        SUM(CASE WHEN upper(trim(COALESCE(level, ''))) = 'B' THEN 1 ELSE 0 END) AS level_b,
+        SUM(
+          CASE
+            WHEN upper(trim(COALESCE(level, ''))) NOT IN ('A', 'B') THEN 1
+            ELSE 0
+          END
+        ) AS level_c,
+        SUM(
+          CASE WHEN EXISTS (
+            SELECT 1
+            FROM json_each(
+              CASE
+                WHEN json_valid(COALESCE(words.tags, '[]')) THEN COALESCE(words.tags, '[]')
+                ELSE '[]'
+              END
+            )
+            WHERE json_each.value = 'mastered'
+          ) THEN 1 ELSE 0 END
+        ) AS mastered
+       FROM words`,
+    );
+    return ok({
+      total: stats?.total || 0,
+      levels: {
+        A: stats?.level_a || 0,
+        B: stats?.level_b || 0,
+        C: stats?.level_c || 0,
+      },
+      mastered: stats?.mastered || 0,
+    });
+  }
+
   if (path === "/api/words" && method === "GET") {
-    let rows = await all(db, `${WORD_SELECT} ORDER BY words.id DESC`);
-    const tag = url.searchParams.get("tag");
-    if (tag && tag !== "all") {
-      rows = rows.filter((row) => safeJsonParse(row.tags, []).includes(tag));
+    const queryInput = {};
+    for (const name of ["level", "mastered", "tag", "q", "limit", "cursor"]) {
+      const values = url.searchParams.getAll(name);
+      if (values.length === 1) queryInput[name] = values[0];
+      if (values.length > 1) queryInput[name] = values;
     }
-    return ok(rows.map(serializeWord));
+    let query;
+    let limit;
+    let fingerprint;
+    let cursor = null;
+    try {
+      query = normalizeVocabularyQuery(queryInput);
+      limit = normalizeLimit(queryInput.limit);
+      fingerprint = await queryFingerprint(query);
+      if (queryInput.cursor !== undefined) {
+        cursor = decodeCursor(queryInput.cursor, fingerprint);
+      }
+    } catch (queryError) {
+      if (
+        queryError instanceof VocabularyQueryError
+        || queryError instanceof VocabularyCursorError
+      ) return error(queryError.message);
+      throw queryError;
+    }
+
+    const where = [];
+    const args = [];
+    if (query.level) {
+      where.push(`CASE
+          WHEN upper(trim(COALESCE(words.level, ''))) IN ('A', 'B', 'C')
+            THEN upper(trim(words.level))
+          ELSE 'C'
+        END = ?`);
+      args.push(query.level);
+    }
+    const masteredSql = `EXISTS (
+      SELECT 1
+      FROM json_each(
+        CASE
+          WHEN json_valid(COALESCE(words.tags, '[]')) THEN COALESCE(words.tags, '[]')
+          ELSE '[]'
+        END
+      )
+      WHERE json_each.value = 'mastered'
+    )`;
+    if (query.mastered === true) where.push(masteredSql);
+    if (query.mastered === false) where.push(`NOT ${masteredSql}`);
+    if (query.q) {
+      where.push(`(
+        lower(COALESCE(words.word, '')) LIKE ? OR
+        lower(COALESCE(words.chinese_meaning, '')) LIKE ? OR
+        lower(COALESCE(words.hint, '')) LIKE ? OR
+        lower(COALESCE(words.english_definition, '')) LIKE ? OR
+        lower(COALESCE(words.def, '')) LIKE ? OR
+        lower(COALESCE(words.notes, '')) LIKE ? OR
+        lower(COALESCE(words.topic, '')) LIKE ? OR
+        lower(COALESCE(words.sentence_pattern, '')) LIKE ? OR
+        lower(COALESCE(words.learning_action, '')) LIKE ? OR
+        lower(COALESCE(words.collocations, '')) LIKE ? OR
+        lower(COALESCE(words.synonyms, '')) LIKE ?
+      )`);
+      args.push(...Array(11).fill(`%${query.q}%`));
+    }
+    if (cursor) {
+      where.push(`(
+        lower(words.word) > ?
+        OR (lower(words.word) = ? AND words.id > ?)
+      )`);
+      args.push(cursor.normalizedWord, cursor.normalizedWord, cursor.id);
+    }
+    const whereClause = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const rows = await all(
+      db,
+      `${WORD_SELECT} ${whereClause}
+       ORDER BY lower(words.word) ASC, words.id ASC
+       LIMIT ?`,
+      ...args,
+      limit + 1,
+    );
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const lastRow = pageRows.at(-1);
+    const nextCursor = hasMore
+      ? encodeCursor({
+          normalizedWord: lastRow.cursor_normalized_word || lastRow.word.toLowerCase(),
+          id: lastRow.id,
+          fingerprint,
+        })
+      : null;
+    return ok({ items: pageRows.map(serializeWord), next_cursor: nextCursor });
   }
 
   if (path === "/api/words" && method === "POST") {
     const body = await readBody(request);
     if (!body.word) return error("word is required");
+    const level = normalizeLevelForWrite(body.level, "C");
+    if (level === null) return error("level must be A, B, or C");
+    const normalizedPos = body.part_of_speech ?? body.pos ?? "";
+    const normalizedHint = body.chinese_meaning ?? body.hint ?? "";
+    const normalizedDefinition = body.english_definition ?? body.def ?? "";
+    const normalizedExample = body.example_sentence ?? body.ex ?? "";
 
     const result = await run(
       db,
-      "INSERT INTO words (word, pos, hint, def, ex, tags) VALUES (?, ?, ?, ?, ?, ?)",
+      `INSERT INTO words (
+        word, pos, hint, def, ex, tags, part_of_speech, ielts_usage, register,
+        chinese_meaning, english_definition, example_sentence, collocations,
+        synonyms, notes, source, level, topic, sentence_pattern, learning_action
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       body.word,
-      body.pos || "",
-      body.hint || "",
-      body.def || "",
-      body.ex || "",
-      JSON.stringify(body.tags || []),
+      normalizedPos,
+      normalizedHint,
+      normalizedDefinition,
+      normalizedExample,
+      JSON.stringify(Array.isArray(body.tags) ? body.tags : []),
+      normalizedPos,
+      body.ielts_usage || "",
+      body.register || "",
+      normalizedHint,
+      normalizedDefinition,
+      normalizedExample,
+      JSON.stringify(Array.isArray(body.collocations) ? body.collocations : []),
+      JSON.stringify(Array.isArray(body.synonyms) ? body.synonyms : []),
+      body.notes || "",
+      body.source || "",
+      level,
+      body.topic || "",
+      JSON.stringify(Array.isArray(body.sentence_pattern) ? body.sentence_pattern : []),
+      body.learning_action || "",
     );
     const row = await first(db, "SELECT * FROM words WHERE id = ?", result.meta?.last_row_id);
     return ok(serializeWord(row));
@@ -352,15 +535,48 @@ export async function handleShuckApi(request, env) {
     const existing = await first(db, "SELECT * FROM words WHERE id = ?", id);
     if (!existing) return error("Word not found", 404);
     const body = await readBody(request);
+    const level = body.level === undefined
+      ? existing.level
+      : normalizeLevelForWrite(body.level);
+    if (body.level !== undefined && level === null) {
+      return error("level must be A, B, or C");
+    }
+    const requestedPos = body.part_of_speech ?? body.pos;
+    const requestedHint = body.chinese_meaning ?? body.hint;
+    const requestedDefinition = body.english_definition ?? body.def;
+    const requestedExample = body.example_sentence ?? body.ex;
     await run(
       db,
-      "UPDATE words SET word=?, pos=?, hint=?, def=?, ex=?, tags=? WHERE id=?",
+      `UPDATE words SET
+        word=?, pos=?, hint=?, def=?, ex=?, tags=?, part_of_speech=?,
+        ielts_usage=?, register=?, chinese_meaning=?, english_definition=?,
+        example_sentence=?, collocations=?, synonyms=?, notes=?, source=?,
+        level=?, topic=?, sentence_pattern=?, learning_action=?
+       WHERE id=?`,
       body.word ?? existing.word,
-      body.pos ?? existing.pos,
-      body.hint ?? existing.hint,
-      body.def ?? existing.def,
-      body.ex ?? existing.ex,
+      requestedPos ?? existing.pos,
+      requestedHint ?? existing.hint,
+      requestedDefinition ?? existing.def,
+      requestedExample ?? existing.ex,
       body.tags !== undefined ? JSON.stringify(body.tags) : existing.tags,
+      requestedPos ?? existing.part_of_speech,
+      body.ielts_usage ?? existing.ielts_usage,
+      body.register ?? existing.register,
+      requestedHint ?? existing.chinese_meaning,
+      requestedDefinition ?? existing.english_definition,
+      requestedExample ?? existing.example_sentence,
+      body.collocations !== undefined
+        ? JSON.stringify(body.collocations)
+        : existing.collocations,
+      body.synonyms !== undefined ? JSON.stringify(body.synonyms) : existing.synonyms,
+      body.notes ?? existing.notes,
+      body.source ?? existing.source,
+      level,
+      body.topic ?? existing.topic,
+      body.sentence_pattern !== undefined
+        ? JSON.stringify(body.sentence_pattern)
+        : existing.sentence_pattern,
+      body.learning_action ?? existing.learning_action,
       id,
     );
     return ok(serializeWord(await first(db, "SELECT * FROM words WHERE id = ?", id)));
@@ -657,6 +873,12 @@ export async function handleShuckApi(request, env) {
         smartGroups = [body.smart_paste_payload];
       }
     }
+    const levelInputs = body.mode === "smart_paste"
+      ? smartGroups.flatMap((payload) => payload.entries.map((entry) => entry.level))
+      : [body.manual_entry.level];
+    if (levelInputs.some((level) => normalizeLevelForWrite(level, "C") === null)) {
+      return error("level must be A, B, or C");
+    }
     const groups = [];
     for (const [index, word] of requestedWords.entries()) {
       const cardsToPersist = body.mode === "smart_paste"
@@ -716,8 +938,18 @@ export async function handleShuckApi(request, env) {
     const existing = await first(db, "SELECT * FROM vocab_drafts WHERE id = ?", id);
     if (!existing) return error("Draft not found", 404);
     const body = await readBody(request);
+    const level = body.level === undefined
+      ? undefined
+      : normalizeLevelForWrite(body.level);
+    if (body.level !== undefined && level === null) {
+      return error("level must be A, B, or C");
+    }
     const current = safeJsonParse(existing.draft_payload, {});
-    const next = { ...current, ...pickDraftFields(body) };
+    const next = {
+      ...current,
+      ...pickDraftFields(body),
+      ...(level === undefined ? {} : { level }),
+    };
     if (body.collocations === undefined) next.collocations = current.collocations || [];
     if (body.synonyms === undefined) next.synonyms = current.synonyms || [];
     await run(
@@ -752,6 +984,9 @@ export async function handleShuckApi(request, env) {
       word: current.word || existing.word,
       context: current.context || existing.context || "",
     };
+    const level = normalizeLevelForWrite(payload.level, "C");
+    if (level === null) return error("level must be A, B, or C");
+    payload.level = level;
     await run(
       db,
       "UPDATE vocab_drafts SET status = 'confirmed', draft_payload = ?, updated_at = datetime('now') WHERE id = ?",
@@ -771,15 +1006,23 @@ export async function handleShuckApi(request, env) {
       if (draft) drafts.push(draft);
     }
     if (drafts.length !== draftIds.length) return error("One or more drafts were not found", 404);
-    const words = [];
-    for (const draft of drafts) {
+    const payloads = drafts.map((draft) => {
       const current = safeJsonParse(draft.draft_payload, {});
-      const payload = {
+      return {
         ...current,
         ...pickDraftFields(body),
         word: current.word || draft.word,
         context: current.context || draft.context || "",
       };
+    });
+    for (const payload of payloads) {
+      const level = normalizeLevelForWrite(payload.level, "C");
+      if (level === null) return error("level must be A, B, or C");
+      payload.level = level;
+    }
+    const words = [];
+    for (const [index, draft] of drafts.entries()) {
+      const payload = payloads[index];
       words.push(serializeWord(await insertConfirmedWord(db, payload, payload.tags || body.tags || [])));
       await run(db, "DELETE FROM vocab_drafts WHERE id = ?", draft.id);
     }

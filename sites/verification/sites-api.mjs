@@ -53,9 +53,10 @@ test("GET /api/words returns normalized persisted words", async () => {
 
   assert.equal(response.status, 200);
   assert.equal(payload.ok, true);
-  assert.equal(payload.data[0].word, "ubiquitous");
-  assert.deepEqual(payload.data[0].tags, ["meaning"]);
-  assert.equal(payload.data[0].pronunciation, null);
+  assert.equal(payload.data.items[0].word, "ubiquitous");
+  assert.deepEqual(payload.data.items[0].tags, ["meaning"]);
+  assert.equal(payload.data.items[0].pronunciation, null);
+  assert.equal(payload.data.next_cursor, null);
 });
 
 test("POST /api/words validates and persists a word", async () => {

@@ -29,9 +29,14 @@ export const words = sqliteTable("words", {
   synonyms: text("synonyms"),
   notes: text("notes"),
   source: text("source"),
+  level: text("level"),
+  topic: text("topic"),
+  sentencePattern: text("sentence_pattern"),
+  learningAction: text("learning_action"),
+  sourceKey: text("source_key"),
   pronunciationId: integer("pronunciation_id"),
   updatedAt: text("updated_at"),
-});
+}, (table) => [uniqueIndex("words_source_key_unique").on(table.sourceKey)]);
 
 export const vocabDrafts = sqliteTable("vocab_drafts", {
   id: integer("id").primaryKey({ autoIncrement: true }),
