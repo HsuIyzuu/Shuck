@@ -56,6 +56,8 @@ async function openLexicon(page, url) {
   await page.getByRole('tab', { name: 'Lexicon' }).click();
   await page.locator('.word-card').first().waitFor();
   await page.evaluate(() => document.fonts.ready);
+  assert.equal(await page.locator('#lexicon-error').isVisible(), false);
+  assert.equal(await page.getByRole('button', { name: 'Retry', exact: true }).isVisible(), false);
 }
 
 async function cardSnapshot(page) {
@@ -70,6 +72,8 @@ async function cardSnapshot(page) {
       rect: {
         x: rect.x,
         y: rect.y,
+        top: rect.top,
+        left: rect.left,
         width: rect.width,
         height: rect.height,
         right: rect.right,
@@ -100,6 +104,10 @@ function assertWithin(actual, expected, label, tolerance = 1) {
   );
 }
 
+function normalizedFixtureWord(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
 async function assertBaseline(page, captureName) {
   const expected = baseline.captures[captureName];
   await page.setViewportSize(expected.requestedDomViewport);
@@ -107,23 +115,50 @@ async function assertBaseline(page, captureName) {
   await page.getByRole('tab', { name: 'Lexicon' }).click();
   await page.locator('.word-card').first().waitFor();
   await page.evaluate(() => document.fonts.ready);
+  assert.equal(await page.locator('#lexicon-error').isVisible(), false);
+  assert.equal(await page.getByRole('button', { name: 'Retry', exact: true }).isVisible(), false);
 
   const actual = await cardSnapshot(page);
   const encodedViewportWidth = expected.imageEncoding?.width || expected.requestedDomViewport.width;
   const widthAdjustment = expected.requestedDomViewport.width - encodedViewportWidth;
+  const expectedByWord = new Map(expected.cards.map((card) => [
+    normalizedFixtureWord(card.word),
+    card,
+  ]));
+  const actualByWord = new Map(actual.map((card) => [
+    normalizedFixtureWord(card.word),
+    card,
+  ]));
+  assert.equal(expectedByWord.size, expected.cards.length, 'baseline fixture words must be unique');
+  assert.equal(actualByWord.size, actual.length, 'rendered fixture words must be unique');
+  assert.deepEqual([...actualByWord.keys()].sort(), [...expectedByWord.keys()].sort());
+  const normalizedOrder = [...expectedByWord.keys()].sort();
   assert.deepEqual(
-    actual.map(({ word }) => word).sort(),
-    [...expected.renderedCardOrder].sort(),
-    'the exact three fixture words must be present'
+    actual.map(({ word }) => normalizedFixtureWord(word)),
+    normalizedOrder,
+    'fixture cards must retain normalized-word API order'
   );
   assert.equal(await page.locator('.word-card.flipped').count(), 0);
-  for (const [index, card] of actual.entries()) {
-    const reference = expected.cards[index];
+  const expectedSlots = expected.cards.map((card) => card.rect);
+  const verticalOffset = actual[0].rect.y - expectedSlots[0].y;
+  for (const [index, word] of normalizedOrder.entries()) {
+    const card = actualByWord.get(word);
+    const reference = expectedByWord.get(word);
+    const slot = expectedSlots[index];
     assert.deepEqual(card.elementOrder, reference.elementOrder);
-    assertWithin(card.rect.x, reference.rect.x, `${captureName} ${card.word} rect.x`);
-    assertWithin(card.rect.width, reference.rect.width + widthAdjustment, `${captureName} ${card.word} rect.width`);
-    assertWithin(card.rect.height, reference.rect.height, `${captureName} ${card.word} rect.height`);
-    assertWithin(card.rect.right, reference.rect.right + widthAdjustment, `${captureName} ${card.word} rect.right`);
+    const expectedRect = {
+      x: slot.x,
+      left: slot.x,
+      y: slot.y + verticalOffset,
+      top: slot.y + verticalOffset,
+      width: slot.width + widthAdjustment,
+      height: slot.height,
+      right: slot.right + widthAdjustment,
+      bottom: slot.bottom + verticalOffset,
+    };
+    for (const edge of ['x', 'y', 'top', 'left', 'width', 'height', 'right', 'bottom']) {
+      assertWithin(card.rect[edge], expectedRect[edge], `${captureName} ${card.word} rect.${edge}`);
+    }
     const expectedFooter = reference.footerPosition.relativeToCard;
     for (const key of ['x', 'y', 'distanceRight', 'distanceBottom']) {
       assertWithin(
@@ -140,18 +175,25 @@ async function assertBaseline(page, captureName) {
     assertWithin(card.footerRelative.height, reference.footerPosition.rect.height, `${captureName} ${card.word} footer.height`);
     if (index > 0) {
       const previousActual = actual[index - 1].rect;
-      const previousExpected = expected.cards[index - 1].rect;
+      const previousExpected = expectedSlots[index - 1];
       assertWithin(
         card.rect.x - previousActual.x,
-        reference.rect.x - previousExpected.x,
+        slot.x - previousExpected.x,
         `${captureName} card ${index} horizontal spacing`
       );
       assertWithin(
         card.rect.y - previousActual.y,
-        reference.rect.y - previousExpected.y,
+        slot.y - previousExpected.y,
         `${captureName} card ${index} vertical spacing`
       );
     }
+  }
+  const screenshotPath = captureName === 'desktop'
+    ? process.env.VOCAB_POST_DESKTOP_SCREENSHOT
+    : process.env.VOCAB_POST_MOBILE_SCREENSHOT;
+  if (screenshotPath) {
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: screenshotPath });
   }
 }
 

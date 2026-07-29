@@ -94,6 +94,12 @@ test('lexicon card fronts keep their exact structural order while flipped cards 
   );
 });
 
+test('hidden vocabulary status banners stay out of the successful layout', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /\.status-banner\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+});
+
 test('lexicon card backs conditionally render escaped rich details without empty or quoted placeholders', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
   const renderer = html.match(/function renderWordDetail\(label,value,className = ''\)\{([\s\S]*?)\n\}/);
