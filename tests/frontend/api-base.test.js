@@ -76,6 +76,57 @@ test('lexicon cards render in a three-column grid with pronunciation beside the 
   assert.doesNotMatch(html, /\.word-footer-row\s*\{[\s\S]*border-top:/);
 });
 
+test('lexicon card fronts keep their exact structural order while flipped cards size independently', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(
+    html,
+    /\.word-grid\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);\s*gap:\s*var\(--space-md\);\s*align-items:\s*start;/
+  );
+  assert.match(html, /\.word-card\.flipped\s*\{\s*height:\s*auto;\s*\}/);
+  assert.doesNotMatch(html, /\.word-card\s*\{[^}]*\b(?:height|min-height)\s*:/);
+
+  const front = html.match(/<div class="wfront">([\s\S]*?)<div class="wback">/);
+  assert.ok(front, 'expected the vocabulary card front before its back');
+  assert.match(
+    front[1],
+    /class="word-header"[\s\S]*class="word-heading-line"[\s\S]*\$\{pronunciationInline\}[\s\S]*class="word-pos"[\s\S]*class="word-hint"[\s\S]*class="word-footer-row"/
+  );
+});
+
+test('lexicon card backs conditionally render escaped rich details without empty or quoted placeholders', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const renderer = html.match(/function renderWordDetail\(label,value,className = ''\)\{([\s\S]*?)\n\}/);
+  const cardRenderer = html.match(/function renderWordCard\(w\)\{([\s\S]*?)\n\}\n\nfunction renderWordResults/);
+
+  assert.ok(renderer, 'expected a conditional word detail helper');
+  assert.ok(cardRenderer, 'expected vocabulary card renderer');
+  const back = cardRenderer[1].match(/<div class="wback">([\s\S]*?)<\/div>\s*<\/div>`;/);
+  assert.ok(back, 'expected the vocabulary card back');
+  assert.match(renderer[1], /String\(value\|\|''\)\.trim\(\)/);
+  assert.match(renderer[1], /if\(!text\) return ''/);
+  assert.match(renderer[1], /escapeHtml\(label\)/);
+  assert.match(renderer[1], /escapeHtml\(text\)/);
+
+  for (const label of [
+    'Core Meaning',
+    'Topic',
+    'Definition',
+    'IELTS Example',
+    'Collocations',
+    'Sentence Pattern',
+    'Synonyms',
+    'Learning Action',
+    'Notes',
+  ]) {
+    assert.match(cardRenderer[1], new RegExp(`renderWordDetail\\('${label}'`));
+  }
+  assert.doesNotMatch(back[1], /<div class="word-pos">\$\{/);
+  assert.doesNotMatch(back[1], /<div class="word-def">\$\{/);
+  assert.doesNotMatch(back[1], /<div class="word-ex">"\$\{/);
+  assert.doesNotMatch(back[1], /\.slice\(0,\s*2\)/);
+});
+
 test('lexicon word cards render full collocations and synonyms lists', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
 

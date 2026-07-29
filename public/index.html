@@ -107,9 +107,10 @@ select { border-radius: 20px; cursor: pointer; }
 .pill.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
 /* vocabulary */
-.word-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); }
+.word-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); align-items: start; }
 .word-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1rem 1.1rem 1.15rem; cursor: pointer; transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease, opacity .24s ease; position: relative; overflow: hidden; }
 .word-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 4px 16px var(--accent-shadow); }
+.word-card.flipped { height: auto; }
 .word-card.flipped .wfront { display: none; }
 .word-card.flipped .wback  { display: block; }
 .wfront { display:flex; flex-direction:column; min-height:100%; }
@@ -1805,13 +1806,24 @@ function normalizeWordRecord(word){
   };
 }
 
+function renderWordDetail(label,value,className = ''){
+  const text=String(value||'').trim();
+  if(!text) return '';
+  const classes=['word-detail',className].filter(Boolean).join(' ');
+  return `<div class="${classes}">
+    <div class="card-label">${escapeHtml(label)}</div>
+    <div>${escapeHtml(text)}</div>
+  </div>`;
+}
+
 function renderWordCard(w){
   const tags=w.tags||[];
-  const wordLabel=(w.word||'').replace(/"/g,'&quot;');
+  const wordLabel=escapeHtml(w.word||'');
+  const wordArgument=escapeHtml(JSON.stringify(w.word||''));
   const pronunciationInline=(w.pronunciation?.audio_url || w.pronunciation?.phonetic_text)
     ? `<div class="word-pronunciation-inline">
-        <button type="button" class="speak-btn" onclick='event.stopPropagation();speak(${JSON.stringify(w.word||'')})' aria-label="Pronounce ${wordLabel}" title="Pronounce">🔊</button>
-        ${w.pronunciation?.phonetic_text ? `<span class="status-note" style="margin-top:0">${w.pronunciation.phonetic_text}</span>` : ''}
+        <button type="button" class="speak-btn" onclick='event.stopPropagation();speak(${wordArgument})' aria-label="Pronounce ${wordLabel}" title="Pronounce">🔊</button>
+        ${w.pronunciation?.phonetic_text ? `<span class="status-note" style="margin-top:0">${escapeHtml(w.pronunciation.phonetic_text)}</span>` : ''}
       </div>`
     : '';
   const currentLevel=LEVEL_CFG[w.level]?w.level:'C';
@@ -1822,7 +1834,7 @@ function renderWordCard(w){
       </button>`
     ),
     ...Object.entries(TAG_CFG).map(([tag,c])=>
-      `<button type="button" class="tag-dot-btn" data-tag="${tag}" aria-label="${tags.includes(tag)?'Remove':'Add'} ${c.label} tag for ${wordLabel}" aria-pressed="${tags.includes(tag)?'true':'false'}" title="${tags.includes(tag)?'Remove':'Add'} ${c.label} tag for ${w.word}" onclick='event.stopPropagation();toggleMastered(${w.id},${JSON.stringify(tags)})'>
+      `<button type="button" class="tag-dot-btn" data-tag="${tag}" aria-label="${tags.includes(tag)?'Remove':'Add'} ${c.label} tag for ${wordLabel}" aria-pressed="${tags.includes(tag)?'true':'false'}" title="${tags.includes(tag)?'Remove':'Add'} ${c.label} tag for ${wordLabel}" onclick='event.stopPropagation();toggleMastered(${w.id},${JSON.stringify(tags)})'>
         <span class="tag-dot ${tags.includes(tag)?'on':'is-muted'}" style="${getTagStyleVars(tag)}" aria-hidden="true"></span>
       </button>`
     ),
@@ -1839,11 +1851,11 @@ function renderWordCard(w){
         <div class="word-header">
           <div class="word-copy">
             <div class="word-heading-line">
-              <div class="word-en">${w.word}</div>
+              <div class="word-en">${wordLabel}</div>
               ${pronunciationInline}
             </div>
-            <div class="word-pos">${w.part_of_speech||w.pos}</div>
-            <div class="word-hint">${w.chinese_meaning||w.hint}</div>
+            <div class="word-pos">${escapeHtml(w.part_of_speech||w.pos||'')}</div>
+            <div class="word-hint">${escapeHtml(w.chinese_meaning||w.hint||'')}</div>
           </div>
           <div class="word-actions">
             <button type="button" class="speak-btn word-delete-btn" onclick="event.stopPropagation();deleteWord(${w.id})" aria-label="Delete ${wordLabel} from Lexicon" title="Delete">✕</button>
@@ -1856,26 +1868,19 @@ function renderWordCard(w){
         </div>
       </div>
       <div class="wback">
-        <div class="word-pos">${w.part_of_speech||w.pos}</div>
-        <div class="word-def">${w.english_definition||w.def}</div>
-        <div class="word-ex">"${w.example_sentence||w.ex}"</div>
-        ${(w.register||w.ielts_usage)?`<div class="status-note" style="margin-top:10px">${[w.register,w.ielts_usage].filter(Boolean).join(' · ')}</div>`:''}
-        ${((w.collocations||[]).length || (w.synonyms||[]).length) ? `
-          <div class="word-detail-stack">
-            ${(w.collocations||[]).length ? `
-              <div>
-                <div class="card-label" style="margin-bottom:6px">Collocations</div>
-                <div class="tag-badges">${(w.collocations||[]).map(c=>`<span class="tag-badge tag-badge-neutral">${c}</span>`).join('')}</div>
-              </div>
-            ` : ''}
-            ${(w.synonyms||[]).length ? `
-              <div>
-                <div class="card-label" style="margin-bottom:6px">Synonyms</div>
-                <div class="tag-badges">${(w.synonyms||[]).map(s=>`<span class="tag-badge tag-badge-neutral">${s}</span>`).join('')}</div>
-              </div>
-            ` : ''}
-          </div>
-        ` : ''}
+        <div class="word-detail-stack">
+          ${renderWordDetail('Part of Speech',w.part_of_speech||w.pos)}
+          ${renderWordDetail('Core Meaning',w.chinese_meaning||w.hint)}
+          ${renderWordDetail('Topic',w.topic)}
+          ${renderWordDetail('Definition',w.english_definition||w.def)}
+          ${renderWordDetail('IELTS Example',w.example_sentence||w.ex,'word-ex')}
+          ${renderWordDetail('IELTS Usage',[w.register,w.ielts_usage].filter(Boolean).join(' · '))}
+          ${renderWordDetail('Collocations',(w.collocations||[]).join(' · '))}
+          ${renderWordDetail('Sentence Pattern',(w.sentence_pattern||[]).join(' · '))}
+          ${renderWordDetail('Synonyms',(w.synonyms||[]).join(' · '))}
+          ${renderWordDetail('Learning Action',w.learning_action)}
+          ${renderWordDetail('Notes',w.notes)}
+        </div>
       </div>
     </div>`;
 }

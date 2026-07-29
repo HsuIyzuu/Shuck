@@ -12,7 +12,8 @@
     "vocab:artifact": "node scripts/build-ielts-vocabulary-artifact.mjs",
     "vocab:validate": "node --test tests/vocabulary/vocabulary-artifact.test.js",
     "vocab:import:dry": "node scripts/import-ielts-vocabulary.js --dry-run",
-    "vocab:import": "node scripts/import-ielts-vocabulary.js"
+    "vocab:import": "node scripts/import-ielts-vocabulary.js",
+    "test:browser": "node tests/browser/vocabulary-browser-check.mjs"
   },
   "engines": {
     "node": "20.20.1"
@@ -25,5 +26,8 @@
     "better-sqlite3": "^12.8.0",
     "cors": "^2.8.5",
     "express": "^4.18.3"
+  },
+  "devDependencies": {
+    "playwright": "^1.62.0"
   }
 }
