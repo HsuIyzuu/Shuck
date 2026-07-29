@@ -406,5 +406,5 @@ THEN 1 ELSE 0 END;
 
 DROP TABLE vocabulary_import_guard;
 DROP TABLE vocabulary_reconciliation_manifest;
-DROP TABLE vocabulary_import_staging;
+DROP TABLE IF EXISTS vocabulary_import_staging;
 COMMIT;

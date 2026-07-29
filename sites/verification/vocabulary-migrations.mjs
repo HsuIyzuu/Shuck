@@ -508,3 +508,10 @@ test("complete staging and final sequence is repeatable without row growth or pr
   assert.equal(preserved.pronunciation_id, 912);
   assert.deepEqual(JSON.parse(preserved.tags), ["mastered", "custom"]);
 });
+
+test("final apply cleanup tolerates an already-absent staging table", async () => {
+  const files = await loadGeneratedSql(fixtureManifest());
+  const finalSql = [...files.entries()].find(([name]) => /_apply\.sql$/.test(name))[1];
+
+  assert.match(finalSql, /DROP TABLE IF EXISTS vocabulary_import_staging;/);
+});

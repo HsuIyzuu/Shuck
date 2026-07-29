@@ -31,4 +31,9 @@ test("build contains the Sites worker, D1 config, and migration", async () => {
     ))),
     access(new URL("../dist/.openai/drizzle/0018_ielts_vocabulary_apply.sql", import.meta.url)),
   ]);
+  const finalMigration = await readFile(
+    new URL("../dist/.openai/drizzle/0018_ielts_vocabulary_apply.sql", import.meta.url),
+    "utf8",
+  );
+  assert.match(finalMigration, /DROP TABLE IF EXISTS vocabulary_import_staging;/);
 });
