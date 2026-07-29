@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import { handleShuckApi } from "../lib/shuck-api.js";
@@ -39,6 +40,109 @@ function createFakeD1({
           return runHandler ? runHandler({ sql, args: this.args, calls }) : runResults.shift() || {
             success: true,
             meta: { changes: 1, last_row_id: 1 },
+          };
+        },
+      };
+    },
+  };
+}
+
+function createSqliteD1(seedRows = []) {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(`
+    CREATE TABLE pronunciations (
+      id INTEGER PRIMARY KEY,
+      word TEXT,
+      part_of_speech TEXT,
+      phonetic_text TEXT,
+      audio_url TEXT
+    );
+    CREATE TABLE words (
+      id INTEGER PRIMARY KEY,
+      word TEXT NOT NULL,
+      pos TEXT,
+      hint TEXT,
+      def TEXT,
+      ex TEXT,
+      tags TEXT,
+      added TEXT,
+      part_of_speech TEXT,
+      ielts_usage TEXT,
+      register TEXT,
+      chinese_meaning TEXT,
+      english_definition TEXT,
+      example_sentence TEXT,
+      collocations TEXT,
+      synonyms TEXT,
+      notes TEXT,
+      source TEXT,
+      pronunciation_id INTEGER,
+      updated_at TEXT,
+      level TEXT,
+      topic TEXT,
+      sentence_pattern TEXT,
+      learning_action TEXT,
+      source_key TEXT
+    );
+  `);
+  const fields = [
+    "id",
+    "word",
+    "pos",
+    "hint",
+    "def",
+    "ex",
+    "tags",
+    "part_of_speech",
+    "chinese_meaning",
+    "english_definition",
+    "collocations",
+    "synonyms",
+    "notes",
+    "level",
+    "topic",
+    "sentence_pattern",
+    "learning_action",
+    "source_key",
+  ];
+  const insert = sqlite.prepare(
+    `INSERT INTO words (${fields.join(", ")}) VALUES (${fields.map(() => "?").join(", ")})`,
+  );
+  for (const row of seedRows) {
+    const seeded = word(row);
+    insert.run(...fields.map((field) => seeded[field] ?? null));
+  }
+
+  const calls = [];
+  return {
+    calls,
+    sqlite,
+    close() {
+      sqlite.close();
+    },
+    prepare(sql) {
+      const statement = sqlite.prepare(sql);
+      return {
+        args: [],
+        bind(...args) {
+          this.args = args;
+          calls.push({ sql, args });
+          return this;
+        },
+        async all() {
+          return { results: statement.all(...this.args) };
+        },
+        async first() {
+          return statement.get(...this.args) || null;
+        },
+        async run() {
+          const result = statement.run(...this.args);
+          return {
+            success: true,
+            meta: {
+              changes: Number(result.changes),
+              last_row_id: Number(result.lastInsertRowid),
+            },
           };
         },
       };
@@ -262,6 +366,174 @@ test("word serialization does not expose internal cursor columns", async () => {
   );
   const item = (await response.json()).data.items[0];
   assert.equal(Object.hasOwn(item, "cursor_normalized_word"), false);
+});
+
+test("word serialization normalizes malformed legacy list JSON to safe string arrays", async () => {
+  const db = createFakeD1({
+    rows: [[word({
+      tags: '{"not":"an array"}',
+      collocations: '"also not an array"',
+      synonyms: "42",
+      sentence_pattern: '[" keep ",42,"",null,"second"]',
+    })]],
+  });
+  const response = await handleShuckApi(
+    new Request("https://shuck.example/api/words"),
+    { DB: db },
+  );
+  const item = (await response.json()).data.items[0];
+
+  assert.deepEqual(item.tags, []);
+  assert.deepEqual(item.collocations, []);
+  assert.deepEqual(item.synonyms, []);
+  assert.deepEqual(item.sentence_pattern, ["keep", "second"]);
+});
+
+test("word writes reject explicit non-string arrays and normalize valid string arrays", async () => {
+  for (const field of ["tags", "collocations", "synonyms", "sentence_pattern"]) {
+    for (const invalidValue of [
+      "json string",
+      { bad: true },
+      42,
+      ["valid", 42],
+      ["valid", null],
+    ]) {
+      const db = createFakeD1();
+      const response = await handleShuckApi(
+        new Request("https://shuck.example/api/words", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ word: "salient", [field]: invalidValue }),
+        }),
+        { DB: db },
+      );
+      assert.equal(response.status, 400, `${field}: ${JSON.stringify(invalidValue)}`);
+      assert.equal((await response.json()).error, `${field} must be an array of strings`);
+      assert.equal(db.calls.filter((call) => call.sql.includes("INSERT INTO words")).length, 0);
+    }
+  }
+
+  const db = createFakeD1({
+    runResults: [{ success: true, meta: { changes: 1, last_row_id: 8 } }],
+    firstRows: [word({
+      id: 8,
+      tags: '["mastered","review"]',
+      collocations: '["salient point"]',
+      synonyms: '["prominent"]',
+      sentence_pattern: '["It is salient that …"]',
+    })],
+  });
+  const response = await handleShuckApi(
+    new Request("https://shuck.example/api/words", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        word: "salient",
+        tags: [" mastered ", "", "review"],
+        collocations: [" salient point ", "   "],
+        synonyms: [" prominent "],
+        sentence_pattern: [" It is salient that … "],
+      }),
+    }),
+    { DB: db },
+  );
+  assert.equal(response.status, 200);
+  const insert = db.calls.find((call) => call.sql.includes("INSERT INTO words"));
+  for (const expected of [
+    '["mastered","review"]',
+    '["salient point"]',
+    '["prominent"]',
+    '["It is salient that …"]',
+  ]) {
+    assert.ok(insert.args.includes(expected), expected);
+  }
+});
+
+test("word and draft updates reject invalid list fields before writing", async () => {
+  for (const field of ["tags", "collocations", "synonyms", "sentence_pattern"]) {
+    const wordDb = createFakeD1({ firstRows: [word({ id: 12 })] });
+    const wordResponse = await handleShuckApi(
+      new Request("https://shuck.example/api/words/12", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ [field]: ["valid", {}] }),
+      }),
+      { DB: wordDb },
+    );
+    assert.equal(wordResponse.status, 400, field);
+    assert.equal((await wordResponse.json()).error, `${field} must be an array of strings`);
+    assert.equal(wordDb.calls.filter((call) => call.sql.includes("UPDATE words")).length, 0);
+
+    const draftDb = createFakeD1({
+      firstRows: [{
+        id: 3,
+        word: "salient",
+        context: "",
+        draft_payload: JSON.stringify({ word: "salient", level: "C" }),
+      }],
+    });
+    const draftResponse = await handleShuckApi(
+      new Request("https://shuck.example/api/vocab/drafts/3", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ [field]: ["valid", false] }),
+      }),
+      { DB: draftDb },
+    );
+    assert.equal(draftResponse.status, 400, field);
+    assert.equal((await draftResponse.json()).error, `${field} must be an array of strings`);
+    assert.equal(draftDb.calls.filter((call) => call.sql.includes("UPDATE vocab_drafts")).length, 0);
+  }
+});
+
+test("draft generation and confirmation reject invalid explicit list fields before writing", async () => {
+  const generationDb = createFakeD1();
+  const generationResponse = await handleShuckApi(
+    new Request("https://shuck.example/api/vocab/drafts/generate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        word: "salient",
+        part_of_speech: "adjective",
+        mode: "manual_add",
+        manual_entry: {
+          word: "salient",
+          part_of_speech: "adjective",
+          collocations: "not-an-array",
+        },
+      }),
+    }),
+    { DB: generationDb },
+  );
+  assert.equal(generationResponse.status, 400);
+  assert.equal((await generationResponse.json()).error, "collocations must be an array of strings");
+  assert.equal(
+    generationDb.calls.filter((call) => call.sql.includes("INSERT INTO vocab_drafts")).length,
+    0,
+  );
+
+  const confirmationDb = createFakeD1({
+    firstRows: [{
+      id: 3,
+      word: "salient",
+      context: "",
+      draft_payload: JSON.stringify({ word: "salient", level: "C" }),
+    }],
+  });
+  const confirmationResponse = await handleShuckApi(
+    new Request("https://shuck.example/api/vocab/drafts/3/confirm", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ synonyms: { invalid: true } }),
+    }),
+    { DB: confirmationDb },
+  );
+  assert.equal(confirmationResponse.status, 400);
+  assert.equal((await confirmationResponse.json()).error, "synonyms must be an array of strings");
+  assert.equal(
+    confirmationDb.calls.filter((call) => call.sql.includes("INSERT INTO words")).length,
+    0,
+  );
 });
 
 test("GET /api/words combines level, Mastered, and search filters in SQL", async () => {
@@ -568,4 +840,139 @@ test("draft confirmation rejects an invalid level before insertion", async () =>
   assert.equal(response.status, 400);
   assert.equal((await response.json()).error, "level must be A, B, or C");
   assert.equal(db.calls.filter((call) => call.sql.includes("INSERT INTO words")).length, 0);
+});
+
+test("node:sqlite executes combined vocabulary filters and every bound search field", async () => {
+  const searchableFields = [
+    "word",
+    "chinese_meaning",
+    "hint",
+    "english_definition",
+    "def",
+    "notes",
+    "topic",
+    "sentence_pattern",
+    "learning_action",
+    "collocations",
+    "synonyms",
+  ];
+  const seedRows = searchableFields.map((field, index) => ({
+    id: index + 1,
+    word: field === "word" ? "NeedleWord" : `field-${index}`,
+    level: "A",
+    tags: '["mastered"]',
+    chinese_meaning: "",
+    hint: "",
+    english_definition: "",
+    def: "",
+    notes: "",
+    topic: "",
+    sentence_pattern: "[]",
+    learning_action: "",
+    collocations: "[]",
+    synonyms: "[]",
+    [field]: ["sentence_pattern", "collocations", "synonyms"].includes(field)
+      ? `["Needle${field}"]`
+      : `Needle${field}`,
+  }));
+  seedRows.push(
+    { id: 20, word: "wrong-level", level: "B", tags: '["mastered"]', topic: "NeedleTopic" },
+    { id: 21, word: "not-mastered", level: "A", tags: "[]", topic: "NeedleTopic" },
+  );
+  const db = createSqliteD1(seedRows);
+  try {
+    const response = await handleShuckApi(
+      new Request("https://shuck.example/api/words?level=a&tag=mastered&q=needle&limit=100"),
+      { DB: db },
+    );
+    const payload = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      payload.data.items.map(({ id }) => id).sort((left, right) => left - right),
+      searchableFields.map((_, index) => index + 1),
+    );
+    const select = db.calls.find((call) => call.sql.includes("ORDER BY lower(words.word)"));
+    assert.equal(select.args.filter((arg) => arg === "%needle%").length, 11);
+    assert.ok(!select.sql.includes("needle"));
+
+    const injectionResponse = await handleShuckApi(
+      new Request("https://shuck.example/api/words?q=%25%27%20OR%201%3D1%20--"),
+      { DB: db },
+    );
+    assert.deepEqual((await injectionResponse.json()).data.items, []);
+  } finally {
+    db.close();
+  }
+});
+
+test("node:sqlite keyset pages match actual lower(word), id order across case and Unicode", async () => {
+  const db = createSqliteD1([
+    { id: 1, word: "Alpha" },
+    { id: 2, word: "alpha" },
+    { id: 3, word: "Bravo" },
+    { id: 4, word: "bravo" },
+    { id: 5, word: "Éclair" },
+    { id: 6, word: "éclair" },
+    { id: 7, word: "中文" },
+    { id: 8, word: "Ωmega" },
+  ]);
+  try {
+    const expected = db.sqlite
+      .prepare("SELECT id FROM words ORDER BY lower(word) ASC, id ASC")
+      .all()
+      .map(({ id }) => id);
+    const observed = [];
+    let cursor = null;
+    do {
+      const url = new URL("https://shuck.example/api/words");
+      url.searchParams.set("limit", "2");
+      if (cursor) url.searchParams.set("cursor", cursor);
+      const response = await handleShuckApi(new Request(url), { DB: db });
+      assert.equal(response.status, 200);
+      const page = (await response.json()).data;
+      const ids = page.items.map(({ id }) => id);
+      assert.equal(new Set(ids).size, ids.length);
+      assert.equal(ids.some((id) => observed.includes(id)), false);
+      observed.push(...ids);
+      cursor = page.next_cursor;
+    } while (cursor);
+
+    assert.deepEqual(observed, expected);
+  } finally {
+    db.close();
+  }
+});
+
+test("node:sqlite mastered filters and stats ignore malformed non-array tag JSON", async () => {
+  const db = createSqliteD1([
+    { id: 1, word: "valid-mastered", level: "A", tags: '["mastered"]' },
+    { id: 2, word: "valid-open", level: "B", tags: "[]" },
+    { id: 3, word: "legacy-null", level: null, tags: null },
+    { id: 4, word: "object-tag", level: "C", tags: '{"status":"mastered"}' },
+    { id: 5, word: "scalar-tag", level: "C", tags: '"mastered"' },
+    { id: 6, word: "invalid-json", level: "C", tags: "not-json" },
+  ]);
+  try {
+    const masteredResponse = await handleShuckApi(
+      new Request("https://shuck.example/api/words?mastered=true"),
+      { DB: db },
+    );
+    assert.deepEqual(
+      (await masteredResponse.json()).data.items.map(({ id }) => id),
+      [1],
+    );
+
+    const statsResponse = await handleShuckApi(
+      new Request("https://shuck.example/api/words/stats"),
+      { DB: db },
+    );
+    assert.deepEqual((await statsResponse.json()).data, {
+      total: 6,
+      levels: { A: 1, B: 1, C: 4 },
+      mastered: 1,
+    });
+  } finally {
+    db.close();
+  }
 });
