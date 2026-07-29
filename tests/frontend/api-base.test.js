@@ -75,6 +75,100 @@ test('lexicon word cards render full collocations and synonyms lists', () => {
   assert.match(html, /Synonyms/);
 });
 
+test('level controls replace legacy vocabulary tags while keeping Mastered fourth', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const tagConfig = html.match(/const TAG_CFG = \{([\s\S]*?)\n\};/);
+  const levelConfig = html.match(/const LEVEL_CFG = \{([\s\S]*?)\n\};/);
+
+  assert.ok(tagConfig, 'expected TAG_CFG to exist');
+  assert.ok(levelConfig, 'expected LEVEL_CFG to exist');
+  assert.doesNotMatch(html, />Pronunciation<\/button>/);
+  assert.doesNotMatch(html, />Meaning confused<\/button>/);
+  assert.doesNotMatch(html, />Hard to remember<\/button>/);
+  assert.doesNotMatch(tagConfig[1], /pronunciation|meaning|memory/);
+  assert.match(tagConfig[1], /mastered:[\s\S]*label:'Mastered'/);
+  assert.match(levelConfig[1], /\bA:[\s\S]*label:'A'/);
+  assert.match(levelConfig[1], /\bB:[\s\S]*label:'B'/);
+  assert.match(levelConfig[1], /\bC:[\s\S]*label:'C'/);
+
+  const modalControls = html.match(/<div class="tag-picker">([\s\S]*?)<\/div>\s*<\/div>\s*<div class="modal-actions">/);
+  assert.ok(modalControls, 'expected modal controls in the original picker location');
+  assert.match(modalControls[1], /data-level="A"[\s\S]*data-level="B"[\s\S]*data-level="C"[\s\S]*data-tag="mastered"/);
+
+  const cardControls = html.match(/const dots=([\s\S]*?)\.join\(''\);/);
+  assert.ok(cardControls, 'expected card controls in the existing footer location');
+  assert.match(cardControls[1], /LEVEL_CFG/);
+  assert.match(cardControls[1], /TAG_CFG/);
+  assert.match(html, /const badges=\[\s*`<span[\s\S]*Level \$\{currentLevel\}[\s\S]*tags\.filter\(tag=>TAG_CFG\[tag\]\)/);
+  assert.doesNotMatch(html, /const badges=tags\.map/);
+});
+
+test('level mutation updates only a changed level and refreshes from the first page', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(
+    html,
+    /async function toggleWordLevel\(id,level,currentLevel\)\{\s*if\(currentLevel===level\) return;\s*await DB\.updateWord\(id,\{level\}\);\s*await refreshWords\(\{reset:true\}\);\s*\}/
+  );
+});
+
+test('mastered mutation remains independent from the A B C level', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /async function toggleMastered\(id,currentTags\)\{/);
+  assert.match(html, /currentTags\.includes\('mastered'\)/);
+  assert.match(html, /await DB\.updateWord\(id,\{tags\}\);/);
+  assert.match(html, /await refreshWords\(\{reset:true\}\);/);
+  assert.doesNotMatch(html, /toggleMastered\([^)]*\)[\s\S]{0,250}DB\.updateWord\([^)]*\{level/);
+});
+
+test('word query maps level mastered search limit and cursor to the API', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const getWords = html.match(/getWords:\s*async \(query=\{\}\)\s*=>\s*\{([\s\S]*?)\n\s*\},\n\s*addWord:/);
+
+  assert.ok(getWords, 'expected an options-based DB.getWords implementation');
+  assert.match(getWords[1], /new URLSearchParams\(\)/);
+  assert.match(getWords[1], /params\.set\('level',query\.level\)/);
+  assert.match(getWords[1], /params\.set\('mastered',String\(query\.mastered\)\)/);
+  assert.match(getWords[1], /params\.set\('q',query\.q\)/);
+  assert.match(getWords[1], /params\.set\('limit',String\(query\.limit\)\)/);
+  assert.match(getWords[1], /params\.set\('cursor',query\.cursor\)/);
+  assert.match(getWords[1], /return \(await r\.json\(\)\)\.data\|\|\{items:\[\],next_cursor:null\}/);
+});
+
+test('word query starts at sixty items and filter changes reset pagination', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(
+    html,
+    /const wordQuery=\{\s*level:'all',\s*mastered:false,\s*q:'',\s*cursor:null,\s*items:\[\],\s*limit:60,\s*\};/
+  );
+  assert.match(html, /function filterWords\(filter,el\)\{[\s\S]*refreshWords\(\{reset:true\}\);[\s\S]*\}/);
+  assert.match(html, /if\(reset\)\{\s*wordQuery\.items=\[\];\s*wordQuery\.cursor=null;\s*\}/);
+});
+
+test('debounce waits 250ms before resetting the word search', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /oninput="scheduleWordSearch\(this\.value\)"/);
+  assert.match(html, /clearTimeout\(wordSearchTimer\)/);
+  assert.match(
+    html,
+    /wordSearchTimer=setTimeout\(\(\)=>\{\s*wordQuery\.q=value\.trim\(\);\s*refreshWords\(\{reset:true\}\);\s*\},250\);/
+  );
+});
+
+test('load more appends items and null pagination hides and disables its control', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /id="load-more-words"[\s\S]*onclick="loadMoreWords\(\)"/);
+  assert.match(html, /async function loadMoreWords\(\)\{[\s\S]*await refreshWords\(\{reset:false\}\);[\s\S]*\}/);
+  assert.match(html, /wordQuery\.items=\[\.\.\.wordQuery\.items,\.\.\.items\]/);
+  assert.match(html, /wordQuery\.cursor=result\.next_cursor\|\|null/);
+  assert.match(html, /loadMore\.hidden=!wordQuery\.cursor/);
+  assert.match(html, /loadMore\.disabled=!wordQuery\.cursor/);
+});
+
 test('listening comparison exposes manual and detailed correction view controls', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
 

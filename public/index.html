@@ -33,12 +33,12 @@
   --status-success-bg: rgba(238,246,241,.96);
   --status-error-border: rgba(200,75,47,.45);
   --status-error-bg: rgba(252,240,238,.98);
-  --tag-pronunciation: #e74c3c;
-  --tag-pronunciation-soft: rgba(231,76,60,.12);
-  --tag-meaning: #e67e22;
-  --tag-meaning-soft: rgba(230,126,34,.12);
-  --tag-memory: #2980b9;
-  --tag-memory-soft: rgba(41,128,185,.12);
+  --level-a: #e74c3c;
+  --level-a-soft: rgba(231,76,60,.12);
+  --level-b: #e67e22;
+  --level-b-soft: rgba(230,126,34,.12);
+  --level-c: #2980b9;
+  --level-c-soft: rgba(41,128,185,.12);
   --tag-mastered: #27ae60;
   --tag-mastered-soft: rgba(39,174,96,.12);
   --space-xs: .25rem;
@@ -762,11 +762,11 @@ select { border-radius: 20px; cursor: pointer; }
     <div class="form-row"><label class="form-label">Definition</label><input type="text" id="m-def" placeholder="Fluent and persuasive in speaking or writing."></div>
     <div class="form-row"><label class="form-label">Example sentence</label><input type="text" id="m-ex" placeholder="She gave an eloquent speech at the ceremony."></div>
     <div class="form-row">
-      <label class="form-label">Tags</label>
+      <label class="form-label">Level and status</label>
       <div class="tag-picker">
-        <button type="button" class="tag-pick-btn" data-tag="pronunciation" aria-pressed="false" aria-label="Pronunciation, not selected" style="--tag-color:var(--tag-pronunciation)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Pronunciation</button>
-        <button type="button" class="tag-pick-btn" data-tag="meaning" aria-pressed="false" aria-label="Meaning confused, not selected" style="--tag-color:var(--tag-meaning)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Meaning confused</button>
-        <button type="button" class="tag-pick-btn" data-tag="memory" aria-pressed="false" aria-label="Hard to remember, not selected" style="--tag-color:var(--tag-memory)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Hard to remember</button>
+        <button type="button" class="tag-pick-btn" data-level="A" aria-pressed="false" aria-label="Level A, not selected" title="Level A" style="--tag-color:var(--level-a)" onclick="selectModalLevel(this)"><span class="tag-swatch" aria-hidden="true"></span>A</button>
+        <button type="button" class="tag-pick-btn" data-level="B" aria-pressed="false" aria-label="Level B, not selected" title="Level B" style="--tag-color:var(--level-b)" onclick="selectModalLevel(this)"><span class="tag-swatch" aria-hidden="true"></span>B</button>
+        <button type="button" class="tag-pick-btn" data-level="C" aria-pressed="true" aria-label="Level C, selected" title="Level C" style="--tag-color:var(--level-c)" onclick="selectModalLevel(this)"><span class="tag-swatch" aria-hidden="true"></span>C</button>
         <button type="button" class="tag-pick-btn" data-tag="mastered" aria-pressed="false" aria-label="Mastered, not selected" style="--tag-color:var(--tag-mastered)" onclick="toggleTag(this)"><span class="tag-swatch" aria-hidden="true"></span>Mastered</button>
       </div>
     </div>
@@ -985,16 +985,16 @@ select { border-radius: 20px; cursor: pointer; }
           <div class="lexicon-toolbar">
             <div>
               <label class="form-label">Search</label>
-              <input type="text" id="lexicon-search" placeholder="Find a word, definition, or note" oninput="renderWords()">
+              <input type="text" id="lexicon-search" placeholder="Find a word, definition, or note" oninput="scheduleWordSearch(this.value)">
             </div>
           </div>
           <div class="lexicon-filter-band">
             <div class="pill-row">
-              <button type="button" class="pill active" onclick="filterWords('all',this)">All words</button>
-              <button type="button" class="pill" onclick="filterWords('pronunciation',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-pronunciation)" aria-hidden="true"></span>Pronunciation</button>
-              <button type="button" class="pill" onclick="filterWords('meaning',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-meaning)" aria-hidden="true"></span>Meaning confused</button>
-              <button type="button" class="pill" onclick="filterWords('memory',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-memory)" aria-hidden="true"></span>Hard to remember</button>
-              <button type="button" class="pill" onclick="filterWords('mastered',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-mastered)" aria-hidden="true"></span>Mastered</button>
+              <button type="button" class="pill active" data-word-filter="all" onclick="filterWords('all',this)">All words</button>
+              <button type="button" class="pill" data-word-filter="A" onclick="filterWords('A',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--level-a)" aria-hidden="true"></span>Level A</button>
+              <button type="button" class="pill" data-word-filter="B" onclick="filterWords('B',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--level-b)" aria-hidden="true"></span>Level B</button>
+              <button type="button" class="pill" data-word-filter="C" onclick="filterWords('C',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--level-c)" aria-hidden="true"></span>Level C</button>
+              <button type="button" class="pill" data-word-filter="mastered" aria-pressed="false" onclick="filterWords('mastered',this)"><span class="tag-swatch tag-filter-swatch" style="--tag-color:var(--tag-mastered)" aria-hidden="true"></span>Mastered</button>
             </div>
           </div>
         </div>
@@ -1007,6 +1007,9 @@ select { border-radius: 20px; cursor: pointer; }
           </div>
         </div>
         <div class="word-grid" id="word-grid"></div>
+        <div class="panel-actions" style="justify-content:center;margin-top:1rem">
+          <button type="button" class="btn btn-outline" id="load-more-words" onclick="loadMoreWords()" hidden disabled>Load More</button>
+        </div>
       </div>
       <div class="empty" id="vocab-empty" style="display:none">
         <div class="empty-icon">📚</div>
@@ -1239,14 +1242,30 @@ User input format:
 Word: <word>
 POS: <part of speech>`;
 const TAG_CFG = {
-  pronunciation:{ color:'var(--tag-pronunciation)', soft:'var(--tag-pronunciation-soft)', label:'Pronunciation' },
-  meaning:      { color:'var(--tag-meaning)', soft:'var(--tag-meaning-soft)', label:'Meaning confused' },
-  memory:       { color:'var(--tag-memory)', soft:'var(--tag-memory-soft)', label:'Hard to remember' },
-  mastered:     { color:'var(--tag-mastered)', soft:'var(--tag-mastered-soft)', label:'Mastered' },
+  mastered:{ color:'var(--tag-mastered)', soft:'var(--tag-mastered-soft)', label:'Mastered' },
+};
+const LEVEL_CFG = {
+  A:{ color:'var(--level-a)', soft:'var(--level-a-soft)', label:'A' },
+  B:{ color:'var(--level-b)', soft:'var(--level-b-soft)', label:'B' },
+  C:{ color:'var(--level-c)', soft:'var(--level-c-soft)', label:'C' },
 };
 
 const DB = {
-  getWords:       async (tag)  => { try { const r=await fetch(`${API}/words${tag&&tag!=='all'?'?tag='+tag:''}`); return (await r.json()).data||[]; } catch{ return []; } },
+  getWords: async (query={}) => {
+    try {
+      const params=new URLSearchParams();
+      if(query.level && query.level!=='all') params.set('level',query.level);
+      if(query.mastered===true) params.set('mastered',String(query.mastered));
+      if(query.q) params.set('q',query.q);
+      if(query.limit) params.set('limit',String(query.limit));
+      if(query.cursor) params.set('cursor',query.cursor);
+      const suffix=params.toString()?`?${params}`:'';
+      const r=await fetch(`${API}/words${suffix}`);
+      return (await r.json()).data||{items:[],next_cursor:null};
+    } catch {
+      return {items:[],next_cursor:null};
+    }
+  },
   addWord:        async (w)    => { const r=await fetch(`${API}/words`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(w)}); return (await r.json()).data; },
   updateWord:     async (id,p) => { await fetch(`${API}/words/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)}); },
   deleteWord:     async (id)   => { await fetch(`${API}/words/${id}`,{method:'DELETE'}); },
@@ -1359,7 +1378,15 @@ function showTab(name,el) {
 }
 
 // VOCABULARY
-let currentFilter='all';
+const wordQuery={
+  level:'all',
+  mastered:false,
+  q:'',
+  cursor:null,
+  items:[],
+  limit:60,
+};
+let wordSearchTimer=null;
 let vocabView='input';
 let activeInputMode=null;
 let activeDraftGroup=null;
@@ -1379,6 +1406,11 @@ function splitRequestedWords(value){
 function getTagStyleVars(tag){
   const cfg=TAG_CFG[tag];
   if(!cfg) return '';
+  return `--tag-color:${cfg.color};--tag-color-soft:${cfg.soft};`;
+}
+
+function getLevelStyleVars(level){
+  const cfg=LEVEL_CFG[level]||LEVEL_CFG.C;
   return `--tag-color:${cfg.color};--tag-color-soft:${cfg.soft};`;
 }
 
@@ -1781,12 +1813,25 @@ function renderWordCard(w){
         ${w.pronunciation?.phonetic_text ? `<span class="status-note" style="margin-top:0">${w.pronunciation.phonetic_text}</span>` : ''}
       </div>`
     : '';
-  const dots=Object.entries(TAG_CFG).map(([k,c])=>
-    `<button type="button" class="tag-dot-btn" aria-label="${tags.includes(k)?'Remove':'Add'} ${c.label} tag for ${wordLabel}" aria-pressed="${tags.includes(k)?'true':'false'}" title="${tags.includes(k)?'Remove':'Add'} ${c.label} tag for ${w.word}" onclick='event.stopPropagation();toggleWordTag(${w.id},${JSON.stringify(k)},${JSON.stringify(tags)})'>
-      <span class="tag-dot ${tags.includes(k)?'on':''} ${!tags.includes(k)?'is-muted':''}" style="${getTagStyleVars(k)}" aria-hidden="true"></span>
-    </button>`
-  ).join('');
-  const badges=tags.map(t=>`<span class="tag-badge tag-badge-tone" style="${getTagStyleVars(t)}">${TAG_CFG[t]?.label}</span>`).join('');
+  const currentLevel=LEVEL_CFG[w.level]?w.level:'C';
+  const dots=[
+    ...Object.entries(LEVEL_CFG).map(([level,c])=>
+      `<button type="button" class="tag-dot-btn" data-level="${level}" aria-label="Set ${wordLabel} to level ${c.label}" aria-pressed="${currentLevel===level?'true':'false'}" title="Level ${c.label}" onclick='event.stopPropagation();toggleWordLevel(${w.id},${JSON.stringify(level)},${JSON.stringify(currentLevel)})'>
+        <span class="tag-dot ${currentLevel===level?'on':'is-muted'}" style="${getLevelStyleVars(level)}" aria-hidden="true"></span>
+      </button>`
+    ),
+    ...Object.entries(TAG_CFG).map(([tag,c])=>
+      `<button type="button" class="tag-dot-btn" data-tag="${tag}" aria-label="${tags.includes(tag)?'Remove':'Add'} ${c.label} tag for ${wordLabel}" aria-pressed="${tags.includes(tag)?'true':'false'}" title="${tags.includes(tag)?'Remove':'Add'} ${c.label} tag for ${w.word}" onclick='event.stopPropagation();toggleMastered(${w.id},${JSON.stringify(tags)})'>
+        <span class="tag-dot ${tags.includes(tag)?'on':'is-muted'}" style="${getTagStyleVars(tag)}" aria-hidden="true"></span>
+      </button>`
+    ),
+  ].join('');
+  const badges=[
+    `<span class="tag-badge tag-badge-tone" style="${getLevelStyleVars(currentLevel)}">Level ${currentLevel}</span>`,
+    ...tags.filter(tag=>TAG_CFG[tag]).map(tag=>
+      `<span class="tag-badge tag-badge-tone" style="${getTagStyleVars(tag)}">${TAG_CFG[tag].label}</span>`
+    ),
+  ].join('');
   return `
     <div class="word-card" id="wc-${w.id}" tabindex="0" role="button" aria-pressed="false" aria-label="Flip vocabulary card for ${wordLabel}" onclick="flipCard(${w.id})" onkeydown="handleWordCardKeydown(event,${w.id})">
       <div class="wfront">
@@ -1834,30 +1879,74 @@ function renderWordCard(w){
     </div>`;
 }
 
-async function renderWords() {
-  const words=(await DB.getWords(currentFilter)).map(normalizeWordRecord);
-  const searchValue=(document.getElementById('lexicon-search')?.value||'').trim().toLowerCase();
+function renderWordResults() {
+  const words=wordQuery.items;
   const resultsCopy=document.getElementById('lexicon-results-copy');
-  const filtered=searchValue
-    ? words.filter(w=>[w.word,w.chinese_meaning,w.english_definition,w.notes].join(' ').toLowerCase().includes(searchValue))
-    : words;
   const grid=document.getElementById('word-grid');
   const empty=document.getElementById('vocab-empty');
+  const loadMore=document.getElementById('load-more-words');
   if(resultsCopy){
-    const scopeLabel=currentFilter==='all' ? 'the full confirmed shelf' : `${TAG_CFG[currentFilter]?.label || 'the current filter'} items`;
-    resultsCopy.textContent=searchValue
-      ? `Showing ${filtered.length} search result${filtered.length===1?'':'s'} within ${scopeLabel}.`
-      : `Showing ${filtered.length} confirmed entr${filtered.length===1?'y':'ies'} from ${scopeLabel}.`;
+    const scopes=[];
+    if(wordQuery.level!=='all') scopes.push(`level ${wordQuery.level}`);
+    if(wordQuery.mastered) scopes.push('Mastered');
+    const scopeLabel=scopes.length?scopes.join(' · '):'the full confirmed shelf';
+    resultsCopy.textContent=wordQuery.q
+      ? `Showing ${words.length} loaded search result${words.length===1?'':'s'} within ${scopeLabel}.`
+      : `Showing ${words.length} loaded entr${words.length===1?'y':'ies'} from ${scopeLabel}.`;
   }
-  if(!filtered.length){
+  if(!words.length){
     grid.innerHTML=''; empty.style.display='block';
-    empty.querySelector('p').innerHTML=currentFilter==='all'
+    empty.querySelector('p').innerHTML=wordQuery.level==='all'&&!wordQuery.mastered&&!wordQuery.q
       ?'No confirmed Lexicon entries yet.<br>Use <strong>Input</strong> to build your next word set.'
-      :`No words tagged as <strong>${TAG_CFG[currentFilter]?.label}</strong>.`;
-    return;
+      :'No words match the current Lexicon query.';
+  } else {
+    empty.style.display='none';
+    grid.innerHTML=words.map(w=>renderWordCard(w)).join('');
   }
-  empty.style.display='none';
-  grid.innerHTML=filtered.map(w=>renderWordCard(w)).join('');
+  if(loadMore){
+    loadMore.hidden=!wordQuery.cursor;
+    loadMore.disabled=!wordQuery.cursor;
+  }
+}
+
+let wordRequestId=0;
+async function refreshWords({reset=false}={}){
+  if(reset){
+    wordQuery.items=[];
+    wordQuery.cursor=null;
+  }
+  const requestId=++wordRequestId;
+  const result=await DB.getWords({
+    level:wordQuery.level,
+    mastered:wordQuery.mastered,
+    q:wordQuery.q,
+    limit:wordQuery.limit,
+    cursor:wordQuery.cursor,
+  });
+  if(requestId!==wordRequestId) return;
+  const items=(result.items||[]).map(normalizeWordRecord);
+  wordQuery.items=[...wordQuery.items,...items];
+  wordQuery.cursor=result.next_cursor||null;
+  renderWordResults();
+}
+
+async function renderWords(){
+  return refreshWords({reset:true});
+}
+
+async function loadMoreWords(){
+  if(!wordQuery.cursor) return;
+  const loadMore=document.getElementById('load-more-words');
+  if(loadMore) loadMore.disabled=true;
+  await refreshWords({reset:false});
+}
+
+function scheduleWordSearch(value){
+  clearTimeout(wordSearchTimer);
+  wordSearchTimer=setTimeout(()=>{
+    wordQuery.q=value.trim();
+    refreshWords({reset:true});
+  },250);
 }
 
 function handleWordCardKeydown(event, id){
@@ -1875,13 +1964,40 @@ function flipCard(id){
 }
 function speak(word){ const u=new SpeechSynthesisUtterance(word);u.lang='en-US';u.rate=0.9;speechSynthesis.cancel();speechSynthesis.speak(u); }
 
-async function toggleWordTag(id,tag,currentTags){
-  const tags=[...currentTags]; const i=tags.indexOf(tag);
-  i>-1?tags.splice(i,1):tags.push(tag);
-  await DB.updateWord(id,{tags}); renderWords();
+async function toggleWordLevel(id,level,currentLevel){
+  if(currentLevel===level) return;
+  await DB.updateWord(id,{level});
+  await refreshWords({reset:true});
 }
-async function deleteWord(id){ if(!confirm('Delete this word?'))return; await DB.deleteWord(id); renderWords(); }
-function filterWords(tag,el){ currentFilter=tag; document.querySelectorAll('#sec-vocab .pill').forEach(b=>b.classList.remove('active')); el?.classList.add('active'); renderWords(); }
+async function toggleMastered(id,currentTags){
+  const tags=currentTags.includes('mastered')
+    ? currentTags.filter((tag)=>tag!=='mastered')
+    : [...currentTags,'mastered'];
+  await DB.updateWord(id,{tags});
+  await refreshWords({reset:true});
+}
+async function deleteWord(id){ if(!confirm('Delete this word?'))return; await DB.deleteWord(id); refreshWords({reset:true}); }
+function filterWords(filter,el){
+  if(filter==='all'){
+    wordQuery.level='all';
+    wordQuery.mastered=false;
+  } else if(filter==='mastered'){
+    wordQuery.mastered=!wordQuery.mastered;
+  } else {
+    wordQuery.level=filter;
+  }
+  document.querySelectorAll('#sec-vocab [data-word-filter]').forEach(button=>{
+    const value=button.dataset.wordFilter;
+    const active=value==='all'
+      ? wordQuery.level==='all'&&!wordQuery.mastered
+      : value==='mastered'
+        ? wordQuery.mastered
+        : wordQuery.level===value;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',active?'true':'false');
+  });
+  refreshWords({reset:true});
+}
 async function generateFromSmartPaste(){
   const entry=ensureEntryBarReady(false);
   if(!entry) return;
@@ -1999,14 +2115,34 @@ async function discardDraftGroup(){
 }
 
 let selTags=[];
+let selLevel='C';
 function openModal(){
   selTags=[];
+  selLevel='C';
   ['m-word','m-pos','m-hint','m-def','m-ex'].forEach(id=>document.getElementById(id).value='');
-  document.querySelectorAll('.tag-pick-btn').forEach(b=>{b.classList.remove('sel');b.style.background='';b.style.color='';});
+  document.querySelectorAll('#modal .tag-pick-btn').forEach(b=>{
+    const selected=b.dataset.level===selLevel;
+    b.classList.toggle('sel',selected);
+    b.style.background=selected?LEVEL_CFG[selLevel].color:'';
+    b.style.color=selected?'white':'';
+    b.setAttribute('aria-pressed',selected?'true':'false');
+    if(b.dataset.level) b.setAttribute('aria-label',`Level ${b.dataset.level}, ${selected?'selected':'not selected'}`);
+  });
   document.getElementById('modal').classList.add('open');
   document.getElementById('m-word').focus();
 }
 function closeModal(){ document.getElementById('modal').classList.remove('open'); }
+function selectModalLevel(btn){
+  selLevel=btn.dataset.level;
+  document.querySelectorAll('#modal [data-level]').forEach(levelBtn=>{
+    const selected=levelBtn.dataset.level===selLevel;
+    levelBtn.classList.toggle('sel',selected);
+    levelBtn.style.background=selected?LEVEL_CFG[selLevel].color:'';
+    levelBtn.style.color=selected?'white':'';
+    levelBtn.setAttribute('aria-pressed',selected?'true':'false');
+    levelBtn.setAttribute('aria-label',`Level ${levelBtn.dataset.level}, ${selected?'selected':'not selected'}`);
+  });
+}
 function toggleTag(btn){
   const tag=btn.dataset.tag,i=selTags.indexOf(tag);
   const selected=i===-1;
@@ -2018,15 +2154,15 @@ function toggleTag(btn){
 async function saveWord(){
   const word=document.getElementById('m-word').value.trim();
   if(!word){alert('Please enter a word.');return;}
-  await DB.addWord({word,pos:document.getElementById('m-pos').value.trim()||'n/a',hint:document.getElementById('m-hint').value.trim()||'',def:document.getElementById('m-def').value.trim()||'',ex:document.getElementById('m-ex').value.trim()||'',tags:[...selTags]});
+  await DB.addWord({word,pos:document.getElementById('m-pos').value.trim()||'n/a',hint:document.getElementById('m-hint').value.trim()||'',def:document.getElementById('m-def').value.trim()||'',ex:document.getElementById('m-ex').value.trim()||'',level:selLevel,tags:[...selTags]});
   closeModal(); renderWords();
 }
 async function seedWords(){
-  const ex=await DB.getWords(); if(ex.length) return;
+  const ex=await DB.getWords({limit:1}); if(ex.items.length) return;
   const s=[
-    {word:'eloquent',pos:'adjective',hint:'fluent and persuasive',def:'Fluent and persuasive in speaking or writing.',ex:'She gave an eloquent speech at the ceremony.',tags:['pronunciation']},
-    {word:'mitigate',pos:'verb',hint:'make something less severe',def:'To make something less severe, serious, or painful.',ex:'These measures will help mitigate the impact of climate change.',tags:['meaning']},
-    {word:'pervasive',pos:'adjective',hint:'spreading widely everywhere',def:'Spreading widely throughout an area or group of people.',ex:'Social media has had a pervasive influence on modern culture.',tags:['memory']},
+    {word:'eloquent',pos:'adjective',hint:'fluent and persuasive',def:'Fluent and persuasive in speaking or writing.',ex:'She gave an eloquent speech at the ceremony.',level:'A',tags:[]},
+    {word:'mitigate',pos:'verb',hint:'make something less severe',def:'To make something less severe, serious, or painful.',ex:'These measures will help mitigate the impact of climate change.',level:'B',tags:[]},
+    {word:'pervasive',pos:'adjective',hint:'spreading widely everywhere',def:'Spreading widely throughout an area or group of people.',ex:'Social media has had a pervasive influence on modern culture.',level:'C',tags:[]},
   ];
   for(const w of s) await DB.addWord(w);
 }
