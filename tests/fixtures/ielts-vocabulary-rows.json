@@ -1,0 +1,64 @@
+{
+  "valid_rows": [
+  {
+    "Word": "  carbon   footprint  ",
+    "Level": " a ",
+    "Topic": "Environment",
+    "Core Meaning": "碳足迹",
+    "Collocations": "reduce emissions;  carbon neutral ; ; measure impact ",
+    "Sentence Pattern": "reduce a/the carbon footprint;  have a small footprint ; ",
+    "IELTS Example": "Cities can reduce their carbon footprint by investing in public transport.",
+    "Synonyms / Related Words": "emissions; ecological impact; ",
+    "Learning Action": "Use it in a Task 2 environment paragraph.",
+    "Notes": "Common in environmental essays."
+  },
+  {
+    "Word": "  benchmark ",
+    "Level": "B",
+    "Topic": "Work and study",
+    "Core Meaning": "基准；衡量标准",
+    "Collocations": "set a benchmark; ; industry benchmark",
+    "Sentence Pattern": "",
+    "IELTS Example": "",
+    "Synonyms / Related Words": "standard; criterion",
+    "Learning Action": "",
+    "Notes": ""
+  },
+  {
+    "Word": "coherent",
+    "Level": " c ",
+    "Topic": "",
+    "Core Meaning": "连贯的",
+    "Collocations": "",
+    "Sentence Pattern": "",
+    "IELTS Example": "",
+    "Synonyms / Related Words": "",
+    "Learning Action": "",
+    "Notes": ""
+  }
+  ],
+  "invalid_level_row": {
+    "Word": "invalid level",
+    "Level": "D",
+    "Topic": "",
+    "Core Meaning": "",
+    "Collocations": "",
+    "Sentence Pattern": "",
+    "IELTS Example": "",
+    "Synonyms / Related Words": "",
+    "Learning Action": "",
+    "Notes": ""
+  },
+  "duplicate_normalized_word_row": {
+    "Word": " Carbon   Footprint ",
+    "Level": "A",
+    "Topic": "Environment",
+    "Core Meaning": "碳足迹",
+    "Collocations": "",
+    "Sentence Pattern": "",
+    "IELTS Example": "",
+    "Synonyms / Related Words": "",
+    "Learning Action": "",
+    "Notes": ""
+  }
+}

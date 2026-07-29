@@ -1,0 +1,72 @@
+{
+  "entries": [
+    {
+      "chinese_meaning": "碳足迹",
+      "collocations": [
+        "reduce emissions",
+        "carbon neutral",
+        "measure impact"
+      ],
+      "example_sentence": "Cities can reduce their carbon footprint by investing in public transport.",
+      "learning_action": "Use it in a Task 2 environment paragraph.",
+      "level": "A",
+      "notes": "Common in environmental essays.",
+      "sentence_pattern": [
+        "reduce a/the carbon footprint",
+        "have a small footprint"
+      ],
+      "source": "ielts-active-vocabulary-database",
+      "source_key": "ielts-active:carbon footprint",
+      "synonyms": [
+        "emissions",
+        "ecological impact"
+      ],
+      "topic": "Environment",
+      "word": "carbon footprint"
+    },
+    {
+      "chinese_meaning": "基准；衡量标准",
+      "collocations": [
+        "set a benchmark",
+        "industry benchmark"
+      ],
+      "example_sentence": "",
+      "learning_action": "",
+      "level": "B",
+      "notes": "",
+      "sentence_pattern": [],
+      "source": "ielts-active-vocabulary-database",
+      "source_key": "ielts-active:benchmark",
+      "synonyms": [
+        "standard",
+        "criterion"
+      ],
+      "topic": "Work and study",
+      "word": "benchmark"
+    },
+    {
+      "chinese_meaning": "连贯的",
+      "collocations": [],
+      "example_sentence": "",
+      "learning_action": "",
+      "level": "C",
+      "notes": "",
+      "sentence_pattern": [],
+      "source": "ielts-active-vocabulary-database",
+      "source_key": "ielts-active:coherent",
+      "synonyms": [],
+      "topic": "",
+      "word": "coherent"
+    }
+  ],
+  "level_counts": {
+    "A": 1,
+    "B": 1,
+    "C": 1
+  },
+  "normalized_key_algorithm_version": 1,
+  "row_count": 3,
+  "schema_version": 1,
+  "workbook_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "worksheet_name": "IELTS Active Vocabulary"
+}
