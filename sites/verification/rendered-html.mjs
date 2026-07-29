@@ -24,5 +24,11 @@ test("build contains the Sites worker, D1 config, and migration", async () => {
   await Promise.all([
     access(new URL("../dist/server/index.js", import.meta.url)),
     access(new URL("../dist/.openai/drizzle/0000_remarkable_kingpin.sql", import.meta.url)),
+    access(new URL("../dist/.openai/drizzle/0001_ielts_vocabulary_schema.sql", import.meta.url)),
+    ...Array.from({ length: 16 }, (_, index) => access(new URL(
+      `../dist/.openai/drizzle/${String(index + 2).padStart(4, "0")}_ielts_vocabulary_stage_${String(index + 1).padStart(3, "0")}.sql`,
+      import.meta.url,
+    ))),
+    access(new URL("../dist/.openai/drizzle/0018_ielts_vocabulary_apply.sql", import.meta.url)),
   ]);
 });
