@@ -1,0 +1,242 @@
+(function exposeVocabularyState(root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.VocabularyState = api;
+})(typeof globalThis === 'object' ? globalThis : this, function createVocabularyStateLibrary() {
+  function responseError(body, fallback) {
+    return new Error(
+      body && typeof body.error === 'string' && body.error.trim()
+        ? body.error
+        : fallback
+    );
+  }
+
+  async function readResponse(response, fallback) {
+    let body;
+    try {
+      body = await response.json();
+    } catch {
+      throw new Error(`${fallback}: invalid response`);
+    }
+    if (!response.ok) throw responseError(body, fallback);
+    if (
+      !body ||
+      body.ok !== true ||
+      !Object.prototype.hasOwnProperty.call(body, 'data')
+    ) {
+      throw new Error(`${fallback}: invalid response envelope`);
+    }
+    return body.data;
+  }
+
+  function validateWordPage(data) {
+    if (
+      !data ||
+      !Array.isArray(data.items) ||
+      !(data.next_cursor === null || typeof data.next_cursor === 'string')
+    ) {
+      throw new Error('Could not load vocabulary: invalid response data');
+    }
+    return data;
+  }
+
+  function validateWordMutation(data, action) {
+    if (!data || Array.isArray(data) || typeof data !== 'object') {
+      throw new Error(`${action}: invalid response data`);
+    }
+    return data;
+  }
+
+  function createWordsApi({ apiBase = '/api', fetchImpl } = {}) {
+    const request = fetchImpl || (
+      typeof fetch === 'function' ? fetch.bind(globalThis) : null
+    );
+    if (!request) throw new Error('A fetch implementation is required');
+
+    return {
+      async getWords(query = {}) {
+        const params = new URLSearchParams();
+        if (query.level && query.level !== 'all') params.set('level', query.level);
+        if (query.mastered === true) params.set('mastered', String(query.mastered));
+        if (query.q) params.set('q', query.q);
+        if (query.limit) params.set('limit', String(query.limit));
+        if (query.cursor) params.set('cursor', query.cursor);
+        const suffix = params.toString() ? `?${params}` : '';
+        const response = await request(`${apiBase}/words${suffix}`);
+        return validateWordPage(await readResponse(response, 'Could not load vocabulary'));
+      },
+
+      async addWord(word) {
+        const response = await request(`${apiBase}/words`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(word),
+        });
+        return validateWordMutation(
+          await readResponse(response, 'Could not add word'),
+          'Could not add word'
+        );
+      },
+
+      async updateWord(id, payload) {
+        const response = await request(`${apiBase}/words/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        return validateWordMutation(
+          await readResponse(response, 'Could not update word'),
+          'Could not update word'
+        );
+      },
+
+      async deleteWord(id) {
+        const response = await request(`${apiBase}/words/${id}`, { method: 'DELETE' });
+        const data = validateWordMutation(
+          await readResponse(response, 'Could not delete word'),
+          'Could not delete word'
+        );
+        if (!Object.prototype.hasOwnProperty.call(data, 'deleted')) {
+          throw new Error('Could not delete word: invalid response data');
+        }
+        return data;
+      },
+    };
+  }
+
+  function validateControllerPage(result) {
+    return validateWordPage(result);
+  }
+
+  function createVocabularyController({
+    getWords,
+    onChange = () => {},
+    onError = () => {},
+    setTimer = setTimeout,
+    clearTimer = clearTimeout,
+  }) {
+    if (typeof getWords !== 'function') throw new Error('getWords is required');
+    const state = {
+      level: 'all',
+      mastered: false,
+      q: '',
+      cursor: null,
+      items: [],
+      limit: 60,
+      loading: false,
+      error: '',
+    };
+    let generation = 0;
+    let loadMorePromise = null;
+    let resetPromise = null;
+    let searchTimer = null;
+
+    function notify() {
+      onChange(state);
+    }
+
+    function queryFor(cursor) {
+      return {
+        level: state.level,
+        mastered: state.mastered,
+        q: state.q,
+        limit: state.limit,
+        cursor,
+      };
+    }
+
+    function run(reset) {
+      const requestGeneration = reset ? ++generation : generation;
+      const previousItems = state.items;
+      const previousCursor = state.cursor;
+      state.loading = true;
+      state.error = '';
+      notify();
+
+      let requestPromise;
+      requestPromise = Promise.resolve()
+        .then(() => getWords(queryFor(reset ? null : previousCursor)))
+        .then(validateControllerPage)
+        .then((result) => {
+          if (requestGeneration !== generation) return false;
+          state.items = reset
+            ? [...result.items]
+            : [...previousItems, ...result.items];
+          state.cursor = result.next_cursor;
+          state.error = '';
+          return true;
+        })
+        .catch((error) => {
+          if (requestGeneration === generation) {
+            state.items = previousItems;
+            state.cursor = previousCursor;
+            state.error = error && error.message ? error.message : 'Could not load vocabulary';
+            onError(error);
+          }
+          return false;
+        })
+        .finally(() => {
+          if (requestGeneration === generation) {
+            state.loading = false;
+            notify();
+          }
+          if (!reset && loadMorePromise === requestPromise) loadMorePromise = null;
+          if (reset && resetPromise === requestPromise) resetPromise = null;
+        });
+      return requestPromise;
+    }
+
+    function refresh({ reset = false } = {}) {
+      if (reset) loadMorePromise = null;
+      const promise = run(Boolean(reset));
+      if (reset) resetPromise = promise;
+      return promise;
+    }
+
+    function loadMore() {
+      if (loadMorePromise) return loadMorePromise;
+      if (resetPromise || state.loading || !state.cursor) {
+        return resetPromise || Promise.resolve(false);
+      }
+      loadMorePromise = run(false);
+      return loadMorePromise;
+    }
+
+    function scheduleSearch(value) {
+      if (searchTimer !== null) clearTimer(searchTimer);
+      searchTimer = setTimer(() => {
+        searchTimer = null;
+        state.q = String(value || '').trim();
+        return refresh({ reset: true });
+      }, 250);
+    }
+
+    return { state, refresh, loadMore, scheduleSearch };
+  }
+
+  function getDraftLevel(card) {
+    return card && ['A', 'B', 'C'].includes(card.level) ? card.level : 'C';
+  }
+
+  function setDraftLevelValue(card, level) {
+    const nextLevel = ['A', 'B', 'C'].includes(level) ? level : 'C';
+    if (getDraftLevel(card) === nextLevel) return false;
+    card.level = nextLevel;
+    return true;
+  }
+
+  async function seedWordsIfEmpty({ getWords, addWord, seeds }) {
+    const page = validateWordPage(await getWords({ limit: 1 }));
+    if (page.items.length) return false;
+    for (const word of seeds) await addWord(word);
+    return true;
+  }
+
+  return {
+    createVocabularyController,
+    createWordsApi,
+    getDraftLevel,
+    seedWordsIfEmpty,
+    setDraftLevelValue,
+  };
+});

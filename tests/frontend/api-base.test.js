@@ -3,6 +3,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
 test('frontend API base uses a relative /api path', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
   const match = html.match(/const API = '([^']+)';/);
@@ -106,10 +116,9 @@ test('level controls replace legacy vocabulary tags while keeping Mastered fourt
 test('level mutation updates only a changed level and refreshes from the first page', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
 
-  assert.match(
-    html,
-    /async function toggleWordLevel\(id,level,currentLevel\)\{\s*if\(currentLevel===level\) return;\s*await DB\.updateWord\(id,\{level\}\);\s*await refreshWords\(\{reset:true\}\);\s*\}/
-  );
+  assert.match(html, /async function toggleWordLevel\(id,level,currentLevel\)\{\s*if\(currentLevel===level\) return;/);
+  assert.match(html, /await DB\.updateWord\(id,\{level\}\);[\s\S]*await refreshWords\(\{reset:true\}\);/);
+  assert.match(html, /catch\(error\)\{\s*showVocabularyError\(error\);/);
 });
 
 test('mastered mutation remains independent from the A B C level', () => {
@@ -129,63 +138,292 @@ test('draft level controls render A B C Mastered and persist the selected level'
 
   assert.ok(draftRenderer, 'expected draft review renderer');
   assert.ok(persistDraft, 'expected draft edit persistence');
-  assert.match(draftRenderer[1], /const currentLevel=LEVEL_CFG\[card\.level\]\?card\.level:'C'/);
+  assert.match(draftRenderer[1], /const currentLevel=VocabularyState\.getDraftLevel\(card\)/);
   assert.match(
     draftRenderer[1],
     /Object\.entries\(LEVEL_CFG\)[\s\S]*data-level="\$\{level\}"[\s\S]*aria-label="Level \$\{cfg\.label\}, \$\{currentLevel===level\?'selected':'not selected'\}"[\s\S]*setDraftLevel\(\$\{card\.id\}, '\$\{level\}', '\$\{currentLevel\}'\)[\s\S]*Object\.entries\(TAG_CFG\)/
   );
   assert.match(
     html,
-    /function setDraftLevel\(id,level,currentLevel\)\{\s*if\(currentLevel===level\) return;\s*if\(!activeDraftGroup\) return;[\s\S]*card\.level=level;\s*renderDraftGroup\(activeDraftGroup\);\s*\}/
+    /function setDraftLevel\(id,level,currentLevel\)\{\s*if\(currentLevel===level\) return;\s*if\(!activeDraftGroup\) return;[\s\S]*VocabularyState\.setDraftLevelValue\(card,level\)[\s\S]*renderDraftGroup\(activeDraftGroup\);\s*\}/
   );
-  assert.match(persistDraft[1], /level: card\.level\|\|'C'/);
+  assert.match(persistDraft[1], /level: VocabularyState\.getDraftLevel\(card\)/);
 });
 
 test('word query maps level mastered search limit and cursor to the API', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
-  const getWords = html.match(/getWords:\s*async \(query=\{\}\)\s*=>\s*\{([\s\S]*?)\n\s*\},\n\s*addWord:/);
+  const stateModule = fs.readFileSync(path.join(__dirname, '../../public/vocabulary-state.js'), 'utf8');
 
-  assert.ok(getWords, 'expected an options-based DB.getWords implementation');
-  assert.match(getWords[1], /new URLSearchParams\(\)/);
-  assert.match(getWords[1], /params\.set\('level',query\.level\)/);
-  assert.match(getWords[1], /params\.set\('mastered',String\(query\.mastered\)\)/);
-  assert.match(getWords[1], /params\.set\('q',query\.q\)/);
-  assert.match(getWords[1], /params\.set\('limit',String\(query\.limit\)\)/);
-  assert.match(getWords[1], /params\.set\('cursor',query\.cursor\)/);
-  assert.match(getWords[1], /return \(await r\.json\(\)\)\.data\|\|\{items:\[\],next_cursor:null\}/);
+  assert.match(html, /<script src="vocabulary-state\.js"><\/script>/);
+  assert.match(html, /const WORD_DB = VocabularyState\.createWordsApi\(\{apiBase:API\}\)/);
+  assert.match(stateModule, /new URLSearchParams\(\)/);
+  assert.match(stateModule, /params\.set\('level', query\.level\)/);
+  assert.match(stateModule, /params\.set\('mastered', String\(query\.mastered\)\)/);
+  assert.match(stateModule, /params\.set\('q', query\.q\)/);
+  assert.match(stateModule, /params\.set\('limit', String\(query\.limit\)\)/);
+  assert.match(stateModule, /params\.set\('cursor', query\.cursor\)/);
+  assert.match(stateModule, /if \(!response\.ok\) throw responseError/);
 });
 
 test('word query starts at sixty items and filter changes reset pagination', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const stateModule = fs.readFileSync(path.join(__dirname, '../../public/vocabulary-state.js'), 'utf8');
 
-  assert.match(
-    html,
-    /const wordQuery=\{\s*level:'all',\s*mastered:false,\s*q:'',\s*cursor:null,\s*items:\[\],\s*limit:60,\s*\};/
-  );
+  assert.match(stateModule, /level: 'all',[\s\S]*mastered: false,[\s\S]*limit: 60/);
+  assert.match(html, /const wordQuery=vocabularyController\.state/);
   assert.match(html, /function filterWords\(filter,el\)\{[\s\S]*refreshWords\(\{reset:true\}\);[\s\S]*\}/);
-  assert.match(html, /if\(reset\)\{\s*wordQuery\.items=\[\];\s*wordQuery\.cursor=null;\s*\}/);
+  assert.match(stateModule, /getWords\(queryFor\(reset \? null : previousCursor\)\)/);
 });
 
 test('debounce waits 250ms before resetting the word search', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const stateModule = fs.readFileSync(path.join(__dirname, '../../public/vocabulary-state.js'), 'utf8');
 
   assert.match(html, /oninput="scheduleWordSearch\(this\.value\)"/);
-  assert.match(html, /clearTimeout\(wordSearchTimer\)/);
-  assert.match(
-    html,
-    /wordSearchTimer=setTimeout\(\(\)=>\{\s*wordQuery\.q=value\.trim\(\);\s*refreshWords\(\{reset:true\}\);\s*\},250\);/
-  );
+  assert.match(html, /vocabularyController\.scheduleSearch\(value\)/);
+  assert.match(stateModule, /if \(searchTimer !== null\) clearTimer\(searchTimer\)/);
+  assert.match(stateModule, /state\.q = String\(value \|\| ''\)\.trim\(\);[\s\S]*refresh\(\{ reset: true \}\);[\s\S]*\}, 250\)/);
 });
 
 test('load more appends items and null pagination hides and disables its control', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const stateModule = fs.readFileSync(path.join(__dirname, '../../public/vocabulary-state.js'), 'utf8');
 
   assert.match(html, /id="load-more-words"[\s\S]*onclick="loadMoreWords\(\)"/);
-  assert.match(html, /async function loadMoreWords\(\)\{[\s\S]*await refreshWords\(\{reset:false\}\);[\s\S]*\}/);
-  assert.match(html, /wordQuery\.items=\[\.\.\.wordQuery\.items,\.\.\.items\]/);
-  assert.match(html, /wordQuery\.cursor=result\.next_cursor\|\|null/);
+  assert.match(html, /function loadMoreWords\(\)\{\s*return vocabularyController\.loadMore\(\);\s*\}/);
+  assert.match(stateModule, /\[\.\.\.previousItems, \.\.\.result\.items\]/);
+  assert.match(stateModule, /state\.cursor = result\.next_cursor/);
   assert.match(html, /loadMore\.hidden=!wordQuery\.cursor/);
-  assert.match(html, /loadMore\.disabled=!wordQuery\.cursor/);
+  assert.match(html, /loadMore\.disabled=wordQuery\.loading\|\|!wordQuery\.cursor/);
+  assert.match(html, /id="lexicon-error"[\s\S]*onclick="retryWords\(\)"/);
+});
+
+test('executable word API maps the exact query and rejects failed or malformed responses', async () => {
+  const { createWordsApi } = require('../../public/vocabulary-state.js');
+  const requests = [];
+  const api = createWordsApi({
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      return { ok: true, json: async () => ({ ok: true, data: { items: [], next_cursor: null } }) };
+    },
+  });
+
+  await api.getWords({
+    level: 'A',
+    mastered: true,
+    q: 'climate change',
+    limit: 60,
+    cursor: 'next page',
+  });
+  assert.equal(
+    requests[0].url,
+    '/api/words?level=A&mastered=true&q=climate+change&limit=60&cursor=next+page'
+  );
+
+  const failed = createWordsApi({
+    fetchImpl: async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({ ok: false, error: 'offline' }),
+    }),
+  });
+  await assert.rejects(() => failed.getWords({ limit: 60 }), /offline/);
+  await assert.rejects(() => failed.addWord({ word: 'alpha' }), /offline/);
+  await assert.rejects(() => failed.updateWord(1, { level: 'A' }), /offline/);
+  await assert.rejects(() => failed.deleteWord(1), /offline/);
+
+  const malformed = createWordsApi({
+    fetchImpl: async () => ({ ok: true, json: async () => ({ ok: true, data: [] }) }),
+  });
+  await assert.rejects(() => malformed.getWords({ limit: 60 }), /response/i);
+  await assert.rejects(() => malformed.addWord({ word: 'alpha' }), /response/i);
+  await assert.rejects(() => malformed.updateWord(1, { level: 'A' }), /response/i);
+  await assert.rejects(() => malformed.deleteWord(1), /response/i);
+});
+
+test('executable pagination preserves state on failure and recovers controls for retry', async () => {
+  const { createVocabularyController } = require('../../public/vocabulary-state.js');
+  const first = deferred();
+  const second = deferred();
+  const calls = [];
+  const changes = [];
+  const controller = createVocabularyController({
+    getWords: (query) => {
+      calls.push({ ...query });
+      return calls.length === 1 ? first.promise : second.promise;
+    },
+    onChange: (state) => changes.push({
+      items: state.items.map((item) => item.word),
+      cursor: state.cursor,
+      loading: state.loading,
+      error: state.error,
+    }),
+  });
+  controller.state.items = [{ word: 'alpha' }];
+  controller.state.cursor = 'cursor-1';
+
+  const failedLoad = controller.loadMore();
+  first.reject(new Error('network down'));
+  await failedLoad;
+  assert.deepEqual(controller.state.items.map((item) => item.word), ['alpha']);
+  assert.equal(controller.state.cursor, 'cursor-1');
+  assert.equal(controller.state.loading, false);
+  assert.match(controller.state.error, /network down/);
+  assert.equal(changes.at(-1).loading, false);
+
+  const retry = controller.loadMore();
+  second.resolve({ items: [{ word: 'beta' }], next_cursor: null });
+  await retry;
+  assert.deepEqual(controller.state.items.map((item) => item.word), ['alpha', 'beta']);
+  assert.equal(controller.state.cursor, null);
+  assert.equal(controller.state.loading, false);
+  assert.equal(controller.state.error, '');
+});
+
+test('executable failed reset preserves loaded items and cursor while exposing a retry error', async () => {
+  const { createVocabularyController } = require('../../public/vocabulary-state.js');
+  const controller = createVocabularyController({
+    getWords: async () => {
+      throw new Error('reset failed');
+    },
+  });
+  controller.state.items = [{ word: 'keep-me' }];
+  controller.state.cursor = 'keep-cursor';
+
+  await controller.refresh({ reset: true });
+  assert.deepEqual(controller.state.items, [{ word: 'keep-me' }]);
+  assert.equal(controller.state.cursor, 'keep-cursor');
+  assert.equal(controller.state.loading, false);
+  assert.match(controller.state.error, /reset failed/);
+});
+
+test('executable initial seed aborts before mutation when the vocabulary read fails', async () => {
+  const { seedWordsIfEmpty } = require('../../public/vocabulary-state.js');
+  let additions = 0;
+
+  await assert.rejects(
+    () => seedWordsIfEmpty({
+      getWords: async () => {
+        throw new Error('read failed');
+      },
+      addWord: async () => {
+        additions += 1;
+      },
+      seeds: [{ word: 'demo' }],
+    }),
+    /read failed/
+  );
+  assert.equal(additions, 0);
+});
+
+test('executable pagination prevents duplicates and ignores stale load-more results after reset', async () => {
+  const { createVocabularyController } = require('../../public/vocabulary-state.js');
+  const loadPage = deferred();
+  const resetPage = deferred();
+  const calls = [];
+  const controller = createVocabularyController({
+    getWords: (query) => {
+      calls.push({ ...query });
+      return calls.length === 1 ? loadPage.promise : resetPage.promise;
+    },
+  });
+  controller.state.items = [{ word: 'old' }];
+  controller.state.cursor = 'old-cursor';
+
+  const firstLoad = controller.loadMore();
+  const duplicateLoad = controller.loadMore();
+  await Promise.resolve();
+  assert.equal(calls.length, 1);
+  assert.equal(firstLoad, duplicateLoad);
+
+  controller.state.level = 'A';
+  const reset = controller.refresh({ reset: true });
+  await Promise.resolve();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].cursor, null);
+  loadPage.resolve({ items: [{ word: 'stale' }], next_cursor: 'stale-cursor' });
+  await firstLoad;
+  assert.deepEqual(controller.state.items.map((item) => item.word), ['old']);
+  assert.equal(controller.state.cursor, 'old-cursor');
+
+  resetPage.resolve({ items: [{ word: 'fresh' }], next_cursor: 'fresh-cursor' });
+  await reset;
+  assert.deepEqual(controller.state.items.map((item) => item.word), ['fresh']);
+  assert.equal(controller.state.cursor, 'fresh-cursor');
+});
+
+test('executable completed reset detaches an unresolved stale load-more request', async () => {
+  const { createVocabularyController } = require('../../public/vocabulary-state.js');
+  const staleLoad = deferred();
+  const resetPage = deferred();
+  const freshLoad = deferred();
+  const calls = [];
+  const controller = createVocabularyController({
+    getWords: (query) => {
+      calls.push({ ...query });
+      return [staleLoad.promise, resetPage.promise, freshLoad.promise][calls.length - 1];
+    },
+  });
+  controller.state.items = [{ word: 'old' }];
+  controller.state.cursor = 'old-cursor';
+
+  controller.loadMore();
+  await Promise.resolve();
+  controller.state.level = 'B';
+  const reset = controller.refresh({ reset: true });
+  await Promise.resolve();
+  resetPage.resolve({ items: [{ word: 'fresh' }], next_cursor: 'fresh-cursor' });
+  await reset;
+
+  const nextPage = controller.loadMore();
+  await Promise.resolve();
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].cursor, 'fresh-cursor');
+  freshLoad.resolve({ items: [{ word: 'fresh-2' }], next_cursor: null });
+  await nextPage;
+  assert.deepEqual(controller.state.items.map((item) => item.word), ['fresh', 'fresh-2']);
+  staleLoad.resolve({ items: [{ word: 'stale' }], next_cursor: null });
+});
+
+test('executable debounce applies only the latest search before resetting', async () => {
+  const { createVocabularyController } = require('../../public/vocabulary-state.js');
+  const timers = new Map();
+  let nextTimer = 1;
+  const calls = [];
+  const controller = createVocabularyController({
+    getWords: async (query) => {
+      calls.push({ ...query });
+      return { items: [], next_cursor: null };
+    },
+    setTimer: (callback, delay) => {
+      const id = nextTimer++;
+      timers.set(id, { callback, delay });
+      return id;
+    },
+    clearTimer: (id) => timers.delete(id),
+  });
+
+  controller.scheduleSearch('first');
+  controller.scheduleSearch('  second  ');
+  assert.equal(timers.size, 1);
+  const [{ callback, delay }] = timers.values();
+  assert.equal(delay, 250);
+  await callback();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].q, 'second');
+  assert.equal(calls[0].cursor, null);
+});
+
+test('executable draft level helper defaults to C and treats the active level as a no-op', () => {
+  const { getDraftLevel, setDraftLevelValue } = require('../../public/vocabulary-state.js');
+  const card = {};
+
+  assert.equal(getDraftLevel(card), 'C');
+  assert.equal(setDraftLevelValue(card, 'C'), false);
+  assert.deepEqual(card, {});
+  assert.equal(setDraftLevelValue(card, 'A'), true);
+  assert.equal(card.level, 'A');
+  assert.equal(setDraftLevelValue(card, 'A'), false);
 });
 
 test('listening comparison exposes manual and detailed correction view controls', () => {

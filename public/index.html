@@ -1007,6 +1007,10 @@ select { border-radius: 20px; cursor: pointer; }
           </div>
         </div>
         <div class="word-grid" id="word-grid"></div>
+        <div class="status-banner is-error" id="lexicon-error" role="alert" hidden style="margin-top:1rem">
+          <div class="status-text" id="lexicon-error-text"></div>
+          <button type="button" class="btn btn-outline" onclick="retryWords()">Retry</button>
+        </div>
         <div class="panel-actions" style="justify-content:center;margin-top:1rem">
           <button type="button" class="btn btn-outline" id="load-more-words" onclick="loadMoreWords()" hidden disabled>Load More</button>
         </div>
@@ -1201,6 +1205,7 @@ select { border-radius: 20px; cursor: pointer; }
 <script src="listening-diff.js"></script>
 <script src="reading-annotations.js"></script>
 <script src="writing-revisions.js"></script>
+<script src="vocabulary-state.js"></script>
 <script>
 const API = '/api';
 const SMART_PASTE_PROMPT_TEMPLATE = `You are a vocabulary assistant for an English learner building a personal word notebook.
@@ -1250,25 +1255,12 @@ const LEVEL_CFG = {
   C:{ color:'var(--level-c)', soft:'var(--level-c-soft)', label:'C' },
 };
 
+const WORD_DB = VocabularyState.createWordsApi({apiBase:API});
 const DB = {
-  getWords: async (query={}) => {
-    try {
-      const params=new URLSearchParams();
-      if(query.level && query.level!=='all') params.set('level',query.level);
-      if(query.mastered===true) params.set('mastered',String(query.mastered));
-      if(query.q) params.set('q',query.q);
-      if(query.limit) params.set('limit',String(query.limit));
-      if(query.cursor) params.set('cursor',query.cursor);
-      const suffix=params.toString()?`?${params}`:'';
-      const r=await fetch(`${API}/words${suffix}`);
-      return (await r.json()).data||{items:[],next_cursor:null};
-    } catch {
-      return {items:[],next_cursor:null};
-    }
-  },
-  addWord:        async (w)    => { const r=await fetch(`${API}/words`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(w)}); return (await r.json()).data; },
-  updateWord:     async (id,p) => { await fetch(`${API}/words/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)}); },
-  deleteWord:     async (id)   => { await fetch(`${API}/words/${id}`,{method:'DELETE'}); },
+  getWords:       WORD_DB.getWords,
+  addWord:        WORD_DB.addWord,
+  updateWord:     WORD_DB.updateWord,
+  deleteWord:     WORD_DB.deleteWord,
   generateVocabDraft: async (payload) => {
     const r=await fetch(`${API}/vocab/drafts/generate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const j=await r.json();
@@ -1378,15 +1370,11 @@ function showTab(name,el) {
 }
 
 // VOCABULARY
-const wordQuery={
-  level:'all',
-  mastered:false,
-  q:'',
-  cursor:null,
-  items:[],
-  limit:60,
-};
-let wordSearchTimer=null;
+const vocabularyController=VocabularyState.createVocabularyController({
+  getWords:(query)=>DB.getWords(query),
+  onChange:()=>renderWordResults(),
+});
+const wordQuery=vocabularyController.state;
 let vocabView='input';
 let activeInputMode=null;
 let activeDraftGroup=null;
@@ -1655,7 +1643,7 @@ function setDraftLevel(id,level,currentLevel){
   if(!activeDraftGroup) return;
   const card=activeDraftGroup.cards.find(item=>item.id===id);
   if(!card) return;
-  card.level=level;
+  if(!VocabularyState.setDraftLevelValue(card,level)) return;
   renderDraftGroup(activeDraftGroup);
 }
 
@@ -1725,7 +1713,7 @@ function renderDraftGroup(group){
   list.innerHTML=group.cards.map((card, index)=>{
     const selected=selectedDraftIds.includes(card.id);
     const tags=Array.isArray(card.tags)?card.tags:[];
-    const currentLevel=LEVEL_CFG[card.level]?card.level:'C';
+    const currentLevel=VocabularyState.getDraftLevel(card);
     return `
       <div class="card draft-card" style="${selected?'':'opacity:.72'}">
         <div class="draft-card-header">
@@ -1893,11 +1881,17 @@ function renderWordCard(w){
 }
 
 function renderWordResults() {
-  const words=wordQuery.items;
+  const words=wordQuery.items.map(normalizeWordRecord);
   const resultsCopy=document.getElementById('lexicon-results-copy');
   const grid=document.getElementById('word-grid');
   const empty=document.getElementById('vocab-empty');
   const loadMore=document.getElementById('load-more-words');
+  const errorBox=document.getElementById('lexicon-error');
+  const errorText=document.getElementById('lexicon-error-text');
+  if(errorBox){
+    errorBox.hidden=!wordQuery.error;
+    if(errorText) errorText.textContent=wordQuery.error;
+  }
   if(resultsCopy){
     const scopes=[];
     if(wordQuery.level!=='all') scopes.push(`level ${wordQuery.level}`);
@@ -1907,7 +1901,10 @@ function renderWordResults() {
       ? `Showing ${words.length} loaded search result${words.length===1?'':'s'} within ${scopeLabel}.`
       : `Showing ${words.length} loaded entr${words.length===1?'y':'ies'} from ${scopeLabel}.`;
   }
-  if(!words.length){
+  if(wordQuery.loading&&!words.length){
+    grid.innerHTML='';
+    empty.style.display='none';
+  } else if(!words.length){
     grid.innerHTML=''; empty.style.display='block';
     empty.querySelector('p').innerHTML=wordQuery.level==='all'&&!wordQuery.mastered&&!wordQuery.q
       ?'No confirmed Lexicon entries yet.<br>Use <strong>Input</strong> to build your next word set.'
@@ -1918,48 +1915,34 @@ function renderWordResults() {
   }
   if(loadMore){
     loadMore.hidden=!wordQuery.cursor;
-    loadMore.disabled=!wordQuery.cursor;
+    loadMore.disabled=wordQuery.loading||!wordQuery.cursor;
   }
 }
 
-let wordRequestId=0;
-async function refreshWords({reset=false}={}){
-  if(reset){
-    wordQuery.items=[];
-    wordQuery.cursor=null;
-  }
-  const requestId=++wordRequestId;
-  const result=await DB.getWords({
-    level:wordQuery.level,
-    mastered:wordQuery.mastered,
-    q:wordQuery.q,
-    limit:wordQuery.limit,
-    cursor:wordQuery.cursor,
-  });
-  if(requestId!==wordRequestId) return;
-  const items=(result.items||[]).map(normalizeWordRecord);
-  wordQuery.items=[...wordQuery.items,...items];
-  wordQuery.cursor=result.next_cursor||null;
-  renderWordResults();
+function refreshWords({reset=false}={}){
+  return vocabularyController.refresh({reset});
 }
 
 async function renderWords(){
   return refreshWords({reset:true});
 }
 
-async function loadMoreWords(){
-  if(!wordQuery.cursor) return;
-  const loadMore=document.getElementById('load-more-words');
-  if(loadMore) loadMore.disabled=true;
-  await refreshWords({reset:false});
+function loadMoreWords(){
+  return vocabularyController.loadMore();
 }
 
 function scheduleWordSearch(value){
-  clearTimeout(wordSearchTimer);
-  wordSearchTimer=setTimeout(()=>{
-    wordQuery.q=value.trim();
-    refreshWords({reset:true});
-  },250);
+  vocabularyController.scheduleSearch(value);
+}
+
+function retryWords(){
+  return refreshWords({reset:true});
+}
+
+function showVocabularyError(error){
+  wordQuery.error=error?.message||'Could not update vocabulary.';
+  wordQuery.loading=false;
+  renderWordResults();
 }
 
 function handleWordCardKeydown(event, id){
@@ -1979,17 +1962,33 @@ function speak(word){ const u=new SpeechSynthesisUtterance(word);u.lang='en-US';
 
 async function toggleWordLevel(id,level,currentLevel){
   if(currentLevel===level) return;
-  await DB.updateWord(id,{level});
-  await refreshWords({reset:true});
+  try{
+    await DB.updateWord(id,{level});
+    await refreshWords({reset:true});
+  }catch(error){
+    showVocabularyError(error);
+  }
 }
 async function toggleMastered(id,currentTags){
   const tags=currentTags.includes('mastered')
     ? currentTags.filter((tag)=>tag!=='mastered')
     : [...currentTags,'mastered'];
-  await DB.updateWord(id,{tags});
-  await refreshWords({reset:true});
+  try{
+    await DB.updateWord(id,{tags});
+    await refreshWords({reset:true});
+  }catch(error){
+    showVocabularyError(error);
+  }
 }
-async function deleteWord(id){ if(!confirm('Delete this word?'))return; await DB.deleteWord(id); refreshWords({reset:true}); }
+async function deleteWord(id){
+  if(!confirm('Delete this word?')) return;
+  try{
+    await DB.deleteWord(id);
+    await refreshWords({reset:true});
+  }catch(error){
+    showVocabularyError(error);
+  }
+}
 function filterWords(filter,el){
   if(filter==='all'){
     wordQuery.level='all';
@@ -2065,7 +2064,7 @@ async function persistDraftCardEdits(card){
     synonyms: card.synonyms || [],
     notes: card.notes,
     tags: card.tags || [],
-    level: card.level||'C',
+    level: VocabularyState.getDraftLevel(card),
   });
 }
 
@@ -2168,17 +2167,25 @@ function toggleTag(btn){
 async function saveWord(){
   const word=document.getElementById('m-word').value.trim();
   if(!word){alert('Please enter a word.');return;}
-  await DB.addWord({word,pos:document.getElementById('m-pos').value.trim()||'n/a',hint:document.getElementById('m-hint').value.trim()||'',def:document.getElementById('m-def').value.trim()||'',ex:document.getElementById('m-ex').value.trim()||'',level:selLevel,tags:[...selTags]});
-  closeModal(); renderWords();
+  try{
+    await DB.addWord({word,pos:document.getElementById('m-pos').value.trim()||'n/a',hint:document.getElementById('m-hint').value.trim()||'',def:document.getElementById('m-def').value.trim()||'',ex:document.getElementById('m-ex').value.trim()||'',level:selLevel,tags:[...selTags]});
+    closeModal();
+    await renderWords();
+  }catch(error){
+    showVocabularyError(error);
+  }
 }
 async function seedWords(){
-  const ex=await DB.getWords({limit:1}); if(ex.items.length) return;
   const s=[
     {word:'eloquent',pos:'adjective',hint:'fluent and persuasive',def:'Fluent and persuasive in speaking or writing.',ex:'She gave an eloquent speech at the ceremony.',level:'A',tags:[]},
     {word:'mitigate',pos:'verb',hint:'make something less severe',def:'To make something less severe, serious, or painful.',ex:'These measures will help mitigate the impact of climate change.',level:'B',tags:[]},
     {word:'pervasive',pos:'adjective',hint:'spreading widely everywhere',def:'Spreading widely throughout an area or group of people.',ex:'Social media has had a pervasive influence on modern culture.',level:'C',tags:[]},
   ];
-  for(const w of s) await DB.addWord(w);
+  return VocabularyState.seedWordsIfEmpty({
+    getWords:(query)=>DB.getWords(query),
+    addWord:(word)=>DB.addWord(word),
+    seeds:s,
+  });
 }
 
 // LISTENING
@@ -3476,7 +3483,16 @@ async function renderSubmissions(){
 
 // INIT
     window.addEventListener('resize', requestWritingRevisionRailPlacement);
-    async function init(){ bindReadingEvents(); await seedWords(); renderWords(); renderWritingTypes(); }
+    async function init(){
+      bindReadingEvents();
+      try{
+        await seedWords();
+      }catch(error){
+        showVocabularyError(error);
+      }
+      await renderWords();
+      renderWritingTypes();
+    }
 init();
 </script>
 </body>
