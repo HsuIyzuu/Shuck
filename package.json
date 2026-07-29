@@ -10,7 +10,9 @@
     "test": "node --test",
     "shuck": "sh scripts/shuck",
     "vocab:artifact": "node scripts/build-ielts-vocabulary-artifact.mjs",
-    "vocab:validate": "node --test tests/vocabulary/vocabulary-artifact.test.js"
+    "vocab:validate": "node --test tests/vocabulary/vocabulary-artifact.test.js",
+    "vocab:import:dry": "node scripts/import-ielts-vocabulary.js --dry-run",
+    "vocab:import": "node scripts/import-ielts-vocabulary.js"
   },
   "engines": {
     "node": "20.20.1"
