@@ -772,7 +772,14 @@ function prepareBackupStaging(
     path.dirname(finalBackupPath),
     '.shuck-vocabulary-backup-',
   );
-  stagingDirectory.allowedFileNames.push('backup.db', 'restore-smoke.db');
+  stagingDirectory.allowedFileNames.push(
+    'backup.db',
+    'backup.db-shm',
+    'backup.db-wal',
+    'restore-smoke.db',
+    'restore-smoke.db-shm',
+    'restore-smoke.db-wal',
+  );
   return {
     finalBackupPath,
     finalRestorePath,

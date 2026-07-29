@@ -70,6 +70,15 @@ function openReadonly(databasePath) {
   return new Database(databasePath, { readonly: true, fileMustExist: true });
 }
 
+function enableWalMode(databasePath) {
+  const database = new Database(databasePath);
+  try {
+    assert.equal(database.pragma('journal_mode = WAL', { simple: true }), 'wal');
+  } finally {
+    database.close();
+  }
+}
+
 function insertLegacyWord(databasePath, values) {
   const database = new Database(databasePath);
   const defaults = {
@@ -1529,6 +1538,86 @@ test('CLI real import writes backup and restore paths into its JSON report', () 
   assert.equal(restored.pragma('integrity_check', { simple: true }), 'ok');
   assert.equal(restored.prepare('SELECT COUNT(*) AS count FROM words').get().count, 0);
   restored.close();
+});
+
+test('CLI real import succeeds after committing a WAL-mode database and cleans SQLite staging sidecars', () => {
+  const databasePath = createDatabase();
+  enableWalMode(databasePath);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-cli-wal-'));
+  const backupDirectory = path.join(directory, 'backups');
+  const reportPath = path.join(directory, 'real-report.json');
+  fs.mkdirSync(backupDirectory);
+
+  const result = spawnSync(process.execPath, [
+    IMPORTER_PATH,
+    '--db', databasePath,
+    '--backup-dir', backupDirectory,
+    '--report', reportPath,
+  ], { encoding: 'utf8' });
+
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual(report, JSON.parse(fs.readFileSync(reportPath, 'utf8')));
+  assert.deepEqual(
+    {
+      inserted_rows: report.inserted_rows,
+      updated_rows: report.updated_rows,
+      final_rows: report.final_rows,
+      levels: report.levels,
+    },
+    {
+      inserted_rows: 3856,
+      updated_rows: 0,
+      final_rows: 3856,
+      levels: { A: 623, B: 626, C: 2607 },
+    },
+  );
+  assert.equal(
+    fs.readdirSync(backupDirectory)
+      .some((name) => name.startsWith('.shuck-vocabulary-backup-')),
+    false,
+  );
+  const imported = openReadonly(databasePath);
+  assert.equal(imported.pragma('integrity_check', { simple: true }), 'ok');
+  assert.equal(imported.prepare('SELECT COUNT(*) AS count FROM words').get().count, 3856);
+  imported.close();
+  for (const backupPath of [report.backup_path, report.restore_smoke_path]) {
+    const backup = openReadonly(backupPath);
+    assert.equal(backup.pragma('integrity_check', { simple: true }), 'ok');
+    assert.equal(backup.prepare('SELECT COUNT(*) AS count FROM words').get().count, 0);
+    backup.close();
+  }
+});
+
+test('WAL staging cleanup still blocks an unrelated private entry', async () => {
+  const databasePath = createDatabase();
+  enableWalMode(databasePath);
+  const backupDirectory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'shuck-vocabulary-wal-unexpected-entry-'),
+  );
+  let privateDirectory;
+
+  await assert.rejects(
+    importVocabularyDatabase({
+      databasePath,
+      workbookArtifact,
+      retentionArtifact,
+      backupDirectory,
+      beforeBackupPublish() {
+        const privateNames = fs.readdirSync(backupDirectory)
+          .filter((name) => name.startsWith('.shuck-vocabulary-backup-'));
+        assert.equal(privateNames.length, 1);
+        privateDirectory = path.join(backupDirectory, privateNames[0]);
+        fs.writeFileSync(path.join(privateDirectory, 'unrelated.txt'), 'do not remove');
+      },
+    }),
+    /unexpected private staging entry blocks cleanup: unrelated\.txt/i,
+  );
+
+  assert.equal(
+    fs.readFileSync(path.join(privateDirectory, 'unrelated.txt'), 'utf8'),
+    'do not remove',
+  );
 });
 
 test('report publish race reports committed state without touching a symlink sentinel target', async () => {
