@@ -1078,6 +1078,74 @@ test('permanent mid-import trigger failure rolls back partial rows and schema mi
   );
 });
 
+test('backup publish race leaves a colliding symlink and its sentinel target untouched', async () => {
+  const databasePath = createDatabase();
+  const backupDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-backup-race-'));
+  const sentinelPath = path.join(backupDirectory, 'sentinel.txt');
+  fs.writeFileSync(sentinelPath, 'do not overwrite');
+  const rowsBefore = snapshotVocabularyRows(databasePath);
+  const schemaBefore = snapshotWordsSchema(databasePath);
+  let racedBackupPath;
+
+  await assert.rejects(
+    importVocabularyDatabase({
+      databasePath,
+      workbookArtifact,
+      retentionArtifact,
+      backupDirectory,
+      beforeBackupPublish({ backupPath }) {
+        racedBackupPath = backupPath;
+        fs.symlinkSync(sentinelPath, backupPath);
+      },
+    }),
+    /backup publish failed.*already exists/i,
+  );
+
+  assert.equal(fs.lstatSync(racedBackupPath).isSymbolicLink(), true);
+  assert.equal(fs.readFileSync(sentinelPath, 'utf8'), 'do not overwrite');
+  assert.deepEqual(snapshotVocabularyRows(databasePath), rowsBefore);
+  assert.deepEqual(snapshotWordsSchema(databasePath), schemaBefore);
+  assert.equal(
+    fs.readdirSync(backupDirectory).some((name) => name.startsWith('.shuck-vocabulary-backup-')),
+    false,
+  );
+});
+
+test('restore-smoke publish race removes its published backup without touching the sentinel', async () => {
+  const databasePath = createDatabase();
+  const backupDirectory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'shuck-vocabulary-restore-publish-race-'),
+  );
+  const rowsBefore = snapshotVocabularyRows(databasePath);
+  const schemaBefore = snapshotWordsSchema(databasePath);
+  let racedBackupPath;
+  let racedRestorePath;
+
+  await assert.rejects(
+    importVocabularyDatabase({
+      databasePath,
+      workbookArtifact,
+      retentionArtifact,
+      backupDirectory,
+      beforeBackupPublish({ backupPath, restorePath }) {
+        racedBackupPath = backupPath;
+        racedRestorePath = restorePath;
+        fs.writeFileSync(restorePath, 'restore sentinel');
+      },
+    }),
+    /restore-smoke publish failed.*already exists/i,
+  );
+
+  assert.equal(fs.existsSync(racedBackupPath), false);
+  assert.equal(fs.readFileSync(racedRestorePath, 'utf8'), 'restore sentinel');
+  assert.deepEqual(snapshotVocabularyRows(databasePath), rowsBefore);
+  assert.deepEqual(snapshotWordsSchema(databasePath), schemaBefore);
+  assert.equal(
+    fs.readdirSync(backupDirectory).some((name) => name.startsWith('.shuck-vocabulary-backup-')),
+    false,
+  );
+});
+
 test('real import creates a verified backup before mutation and is idempotent on re-import', async () => {
   const databasePath = createDatabase();
   const imported = workbookArtifact.entries.find((entry) => (
@@ -1338,24 +1406,13 @@ test('CLI rejects a special-file report destination before backup or database mu
   assert.deepEqual(fs.readdirSync(backupDirectory), []);
 });
 
-test('CLI rejects an unwritable regular report before backup or database mutation', (context) => {
-  if (process.platform === 'win32') {
-    context.skip('POSIX file modes are required');
-    return;
-  }
+test('CLI rejects an existing regular report before backup or database mutation', () => {
   const databasePath = createDatabase();
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-unwritable-report-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-existing-report-'));
   const backupDirectory = path.join(directory, 'backups');
   const reportPath = path.join(directory, 'report.json');
   fs.mkdirSync(backupDirectory);
-  fs.writeFileSync(reportPath, 'preserve me', { mode: 0o400 });
-  try {
-    fs.accessSync(reportPath, fs.constants.W_OK);
-    context.skip('current user can write a mode-0400 file');
-    return;
-  } catch {
-    // Expected for an ordinary non-root test user.
-  }
+  fs.writeFileSync(reportPath, 'preserve me');
   const before = fs.readFileSync(databasePath);
 
   const result = spawnSync(process.execPath, [
@@ -1366,7 +1423,7 @@ test('CLI rejects an unwritable regular report before backup or database mutatio
   ], { encoding: 'utf8' });
 
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /report.*writable regular file/i);
+  assert.match(result.stderr, /report.*must not already exist/i);
   assert.deepEqual(fs.readFileSync(databasePath), before);
   assert.equal(fs.readFileSync(reportPath, 'utf8'), 'preserve me');
   assert.deepEqual(fs.readdirSync(backupDirectory), []);
@@ -1474,29 +1531,38 @@ test('CLI real import writes backup and restore paths into its JSON report', () 
   restored.close();
 });
 
-test('unexpected post-commit report failure names the committed state and backup path', async () => {
+test('report publish race reports committed state without touching a symlink sentinel target', async () => {
   const databasePath = createDatabase();
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-report-failure-'));
   const reportPath = path.join(directory, 'report.json');
+  const sentinelPath = path.join(directory, 'sentinel.txt');
+  fs.writeFileSync(sentinelPath, 'do not overwrite');
   await assert.rejects(
     main([
       '--db', databasePath,
       '--backup-dir', directory,
       '--report', reportPath,
     ], {
-      writeJsonReport() {
-        throw new Error('simulated report persistence failure');
+      beforeReportPublish({ finalPath }) {
+        assert.equal(finalPath, reportPath);
+        fs.symlinkSync(sentinelPath, finalPath);
       },
     }),
-    /import committed.*backup path: .*\.backup\.db.*simulated report persistence failure/i,
+    /import committed but report publish failed.*backup path: .*\.backup\.db.*already exists/i,
   );
 
   const database = openReadonly(databasePath);
   assert.equal(database.prepare('SELECT COUNT(*) AS count FROM words').get().count, 3856);
   database.close();
+  assert.equal(fs.lstatSync(reportPath).isSymbolicLink(), true);
+  assert.equal(fs.readFileSync(sentinelPath, 'utf8'), 'do not overwrite');
   assert.equal(
     fs.readdirSync(directory).filter((name) => name.endsWith('.backup.db')).length,
     1,
+  );
+  assert.equal(
+    fs.readdirSync(directory).some((name) => name.startsWith('.shuck-vocabulary-report-')),
+    false,
   );
 });
 

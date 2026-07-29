@@ -596,16 +596,6 @@ async function createVerifiedBackup(database, sourcePath, backupPath, options = 
   if (!options.checkpointVerified) verifyWalCheckpoint(database);
   const sourceCounts = representativeCounts(database);
   await database.backup(backupPath);
-  if (options.backupReservation) {
-    const backupStatus = fs.lstatSync(backupPath);
-    if (
-      backupStatus.dev !== options.backupReservation.dev
-      || backupStatus.ino !== options.backupReservation.ino
-      || !backupStatus.isFile()
-    ) {
-      throw new Error('backup destination identity changed after reservation');
-    }
-  }
 
   const restorePath = options.restorePath || `${backupPath}.restore-smoke.db`;
   let backup;
@@ -617,16 +607,6 @@ async function createVerifiedBackup(database, sourcePath, backupPath, options = 
       throw new Error('Backup representative counts do not match source database');
     }
     await backup.backup(restorePath);
-    if (options.restoreReservation) {
-      const restoreStatus = fs.lstatSync(restorePath);
-      if (
-        restoreStatus.dev !== options.restoreReservation.dev
-        || restoreStatus.ino !== options.restoreReservation.ino
-        || !restoreStatus.isFile()
-      ) {
-        throw new Error('restore-smoke destination identity changed after reservation');
-      }
-    }
   } finally {
     backup?.close();
   }
@@ -733,84 +713,129 @@ function timestampedBackupPath(
   return candidate;
 }
 
-function unlinkReservedFile(reservation) {
-  if (!reservation) return;
+function createPrivateStagingDirectory(parentDirectory, prefix) {
+  const directoryPath = fs.mkdtempSync(path.join(parentDirectory, prefix));
+  fs.chmodSync(directoryPath, 0o700);
+  const status = fs.lstatSync(directoryPath);
+  return {
+    directoryPath,
+    dev: status.dev,
+    ino: status.ino,
+    allowedFileNames: [],
+  };
+}
+
+function cleanupPrivateStagingDirectory(stagingDirectory) {
+  if (!stagingDirectory) return;
+  let current;
   try {
-    const current = fs.lstatSync(reservation.filePath);
-    if (current.dev === reservation.dev && current.ino === reservation.ino) {
-      fs.unlinkSync(reservation.filePath);
+    current = fs.lstatSync(stagingDirectory.directoryPath);
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    throw error;
+  }
+  if (
+    !current.isDirectory()
+    || current.dev !== stagingDirectory.dev
+    || current.ino !== stagingDirectory.ino
+  ) {
+    throw new Error('private staging directory identity changed before cleanup');
+  }
+  const allowedFileNames = new Set(stagingDirectory.allowedFileNames);
+  for (const fileName of fs.readdirSync(stagingDirectory.directoryPath)) {
+    if (!allowedFileNames.has(fileName)) {
+      throw new Error(`unexpected private staging entry blocks cleanup: ${fileName}`);
+    }
+    const stagedPath = path.join(stagingDirectory.directoryPath, fileName);
+    if (fs.lstatSync(stagedPath).isDirectory()) {
+      throw new Error(`unexpected staging directory blocks cleanup: ${fileName}`);
+    }
+    fs.unlinkSync(stagedPath);
+  }
+  fs.rmdirSync(stagingDirectory.directoryPath);
+}
+
+function prepareBackupStaging(
+  databasePath,
+  backupDirectory,
+  reservedPaths = [],
+  now = new Date(),
+) {
+  const finalBackupPath = timestampedBackupPath(
+    databasePath,
+    backupDirectory,
+    reservedPaths,
+    now,
+  );
+  const finalRestorePath = `${finalBackupPath}.restore-smoke.db`;
+  const stagingDirectory = createPrivateStagingDirectory(
+    path.dirname(finalBackupPath),
+    '.shuck-vocabulary-backup-',
+  );
+  stagingDirectory.allowedFileNames.push('backup.db', 'restore-smoke.db');
+  return {
+    finalBackupPath,
+    finalRestorePath,
+    stagedBackupPath: path.join(stagingDirectory.directoryPath, 'backup.db'),
+    stagedRestorePath: path.join(stagingDirectory.directoryPath, 'restore-smoke.db'),
+    stagingDirectory,
+  };
+}
+
+function unlinkPublishedFile(filePath, publishedStatus) {
+  try {
+    const current = fs.lstatSync(filePath);
+    if (current.dev === publishedStatus.dev && current.ino === publishedStatus.ino) {
+      fs.unlinkSync(filePath);
     }
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
 }
 
-function reserveExclusiveRegularFile(filePath, label) {
-  let descriptor;
+function publishStagedFile(stagedPath, finalPath, label) {
+  fs.chmodSync(stagedPath, 0o600);
+  const stagedStatus = fs.lstatSync(stagedPath);
+  if (!stagedStatus.isFile()) throw new Error(`${label} staged output is not a regular file`);
   try {
-    descriptor = fs.openSync(
-      filePath,
-      fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_RDWR,
-      0o600,
-    );
-    const status = fs.fstatSync(descriptor);
-    if (!status.isFile()) throw new Error(`${label} reservation is not a regular file`);
-    return {
-      filePath,
-      descriptor,
-      dev: status.dev,
-      ino: status.ino,
-    };
+    fs.linkSync(stagedPath, finalPath);
   } catch (error) {
-    if (descriptor !== undefined) fs.closeSync(descriptor);
-    throw error;
+    if (error.code === 'EEXIST') {
+      throw new Error(`${label} publish failed: final path already exists: ${finalPath}`);
+    }
+    throw new Error(`${label} publish failed: ${error.message}`);
   }
-}
-
-function closeReservation(reservation) {
-  if (reservation?.descriptor !== undefined) {
-    fs.closeSync(reservation.descriptor);
-    reservation.descriptor = undefined;
-  }
-}
-
-function reserveTimestampedBackupPaths(
-  databasePath,
-  backupDirectory,
-  reservedPaths = [],
-  now = new Date(),
-) {
-  let suffix = 0;
-  while (true) {
-    const timestamp = now.toISOString().replace(/[-:]/g, '').replace(/\..+/, '');
-    const disambiguator = suffix === 0 ? '' : `-${suffix}`;
-    const backupPath = path.join(
-      backupDirectory || path.dirname(databasePath),
-      `${path.basename(databasePath)}.${timestamp}${disambiguator}.backup.db`,
-    );
-    const restorePath = `${backupPath}.restore-smoke.db`;
-    suffix += 1;
-    const reserved = new Set(reservedPaths.map(canonicalPotentialPath));
+  try {
+    const finalStatus = fs.lstatSync(finalPath);
     if (
-      reserved.has(canonicalPotentialPath(backupPath))
-      || reserved.has(canonicalPotentialPath(restorePath))
+      !finalStatus.isFile()
+      || finalStatus.dev !== stagedStatus.dev
+      || finalStatus.ino !== stagedStatus.ino
     ) {
-      continue;
+      throw new Error('published pathname does not identify the staged file');
     }
-    let backupReservation;
-    let restoreReservation;
-    try {
-      backupReservation = reserveExclusiveRegularFile(backupPath, 'backup');
-      restoreReservation = reserveExclusiveRegularFile(restorePath, 'restore-smoke backup');
-      return { backupPath, restorePath, backupReservation, restoreReservation };
-    } catch (error) {
-      closeReservation(restoreReservation);
-      closeReservation(backupReservation);
-      unlinkReservedFile(restoreReservation);
-      unlinkReservedFile(backupReservation);
-      if (error.code === 'EEXIST') continue;
-      throw error;
-    }
+    return finalStatus;
+  } catch (error) {
+    unlinkPublishedFile(finalPath, stagedStatus);
+    throw new Error(`${label} publish failed: ${error.message}`);
+  }
+}
+
+function publishVerifiedBackup(backupPaths) {
+  const publishedBackup = publishStagedFile(
+    backupPaths.stagedBackupPath,
+    backupPaths.finalBackupPath,
+    'backup',
+  );
+  try {
+    publishStagedFile(
+      backupPaths.stagedRestorePath,
+      backupPaths.finalRestorePath,
+      'restore-smoke',
+    );
+  } catch (error) {
+    unlinkPublishedFile(backupPaths.finalBackupPath, publishedBackup);
+    throw error;
   }
 }
 
@@ -856,6 +881,7 @@ async function importVocabularyDatabase({
   retentionArtifact,
   backupDirectory,
   beforeMutation,
+  beforeBackupPublish,
   reservedOutputPaths = [],
 }) {
   validateArtifacts(workbookArtifact, retentionArtifact);
@@ -873,7 +899,7 @@ async function importVocabularyDatabase({
     database.exec('BEGIN IMMEDIATE');
     transactionOpen = true;
     buildReconciliationPlan(database, workbookArtifact, retentionArtifact);
-    backupPaths = reserveTimestampedBackupPaths(
+    backupPaths = prepareBackupStaging(
       databasePath,
       backupDirectory,
       reservedOutputPaths,
@@ -885,16 +911,26 @@ async function importVocabularyDatabase({
     backup = await createVerifiedBackup(
       backupSource,
       databasePath,
-      backupPaths.backupPath,
+      backupPaths.stagedBackupPath,
       {
         checkpointVerified: true,
-        restorePath: backupPaths.restorePath,
-        backupReservation: backupPaths.backupReservation,
-        restoreReservation: backupPaths.restoreReservation,
+        restorePath: backupPaths.stagedRestorePath,
       },
     );
     backupSource.close();
     backupSource = null;
+    if (beforeBackupPublish) {
+      await beforeBackupPublish({
+        backupPath: backupPaths.finalBackupPath,
+        restorePath: backupPaths.finalRestorePath,
+      });
+    }
+    publishVerifiedBackup(backupPaths);
+    backup = {
+      ...backup,
+      backupPath: backupPaths.finalBackupPath,
+      restorePath: backupPaths.finalRestorePath,
+    };
     if (beforeMutation) await beforeMutation();
     report = applyVocabularyImportToOpenDatabase(database, workbookArtifact, retentionArtifact);
     database.exec('COMMIT');
@@ -911,12 +947,7 @@ async function importVocabularyDatabase({
   } finally {
     backupSource?.close();
     database?.close();
-    closeReservation(backupPaths?.restoreReservation);
-    closeReservation(backupPaths?.backupReservation);
-    if (!backup) {
-      unlinkReservedFile(backupPaths?.restoreReservation);
-      unlinkReservedFile(backupPaths?.backupReservation);
-    }
+    cleanupPrivateStagingDirectory(backupPaths?.stagingDirectory);
   }
   return {
     ...report,
@@ -1018,70 +1049,34 @@ function assertDistinctReportPath(reportPath, inputs) {
   }
 }
 
-function reserveReportDestination(reportPath, inputs) {
+function prepareReportPublication(reportPath, inputs) {
   if (!reportPath) return null;
   assertDistinctReportPath(reportPath, inputs);
   const resolvedReport = path.resolve(reportPath);
-  const existing = lstatIfPresent(resolvedReport);
-  let descriptor;
-  let created = false;
+  if (lstatIfPresent(resolvedReport)) {
+    throw new Error(`report path must not already exist: ${resolvedReport}`);
+  }
+  let stagingDirectory;
   try {
-    if (existing) {
-      descriptor = fs.openSync(
-        resolvedReport,
-        fs.constants.O_RDWR | (fs.constants.O_NOFOLLOW || 0),
-      );
-    } else {
-      descriptor = fs.openSync(
-        resolvedReport,
-        fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_RDWR,
-        0o600,
-      );
-      created = true;
-    }
-    const status = fs.fstatSync(descriptor);
-    if (!status.isFile()) throw new Error('report path must be a writable regular file');
-    if (existing && (status.dev !== existing.dev || status.ino !== existing.ino)) {
-      throw new Error('report path identity changed during preflight');
-    }
-    for (const { filePath, label } of inputs) {
-      const inputStatus = fs.statSync(filePath);
-      if (status.dev === inputStatus.dev && status.ino === inputStatus.ino) {
-        throw new Error(`report path resolves to the same file as ${label}`);
-      }
-    }
+    stagingDirectory = createPrivateStagingDirectory(
+      path.dirname(resolvedReport),
+      '.shuck-vocabulary-report-',
+    );
+    stagingDirectory.allowedFileNames.push('report.json');
     return {
-      filePath: resolvedReport,
-      descriptor,
-      created,
-      dev: status.dev,
-      ino: status.ino,
-      written: false,
+      finalPath: resolvedReport,
+      stagedPath: path.join(stagingDirectory.directoryPath, 'report.json'),
+      stagingDirectory,
     };
   } catch (error) {
-    if (descriptor !== undefined) fs.closeSync(descriptor);
-    if (created) {
-      try {
-        fs.unlinkSync(resolvedReport);
-      } catch {
-        // Preserve the preflight error.
-      }
-    }
+    cleanupPrivateStagingDirectory(stagingDirectory);
     if (
-      !/report path/i.test(error.message)
+      !/report (?:path|directory)/i.test(error.message)
       && ['EACCES', 'EPERM', 'EISDIR', 'EROFS'].includes(error.code)
     ) {
-      throw new Error(`report path must be a writable regular file: ${resolvedReport}`);
+      throw new Error(`report directory must be writable: ${path.dirname(resolvedReport)}`);
     }
     throw error;
-  }
-}
-
-function releaseReportReservation(reservation, removeUnwritten) {
-  if (!reservation) return;
-  closeReservation(reservation);
-  if (removeUnwritten && reservation.created && !reservation.written) {
-    unlinkReservedFile(reservation);
   }
 }
 
@@ -1113,13 +1108,28 @@ function validateCliPaths(args) {
   };
 }
 
-function writeJsonReport(reportReservation, report) {
+async function writeAndPublishJsonReport(reportPublication, report, runtime = {}) {
   const serialized = stableStringifyArtifact(report);
-  if (reportReservation) {
-    fs.ftruncateSync(reportReservation.descriptor, 0);
-    fs.writeSync(reportReservation.descriptor, serialized, 0, 'utf8');
-    fs.fsyncSync(reportReservation.descriptor);
-    reportReservation.written = true;
+  if (reportPublication) {
+    let descriptor;
+    try {
+      descriptor = fs.openSync(
+        reportPublication.stagedPath,
+        fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY,
+        0o600,
+      );
+      fs.writeFileSync(descriptor, serialized, 'utf8');
+      fs.fsyncSync(descriptor);
+    } finally {
+      if (descriptor !== undefined) fs.closeSync(descriptor);
+    }
+    if (runtime.beforeReportPublish) {
+      await runtime.beforeReportPublish({
+        finalPath: reportPublication.finalPath,
+        stagedPath: reportPublication.stagedPath,
+      });
+    }
+    publishStagedFile(reportPublication.stagedPath, reportPublication.finalPath, 'report');
   }
   process.stdout.write(serialized);
 }
@@ -1127,7 +1137,7 @@ function writeJsonReport(reportReservation, report) {
 async function main(argv = process.argv.slice(2), runtime = {}) {
   const args = parseCliArguments(argv);
   const { workbookArtifact, retentionArtifact, inputPaths } = validateCliPaths(args);
-  const reportReservation = reserveReportDestination(args.report, inputPaths);
+  const reportPublication = prepareReportPublication(args.report, inputPaths);
   let report;
   let committed = false;
   try {
@@ -1145,18 +1155,19 @@ async function main(argv = process.argv.slice(2), runtime = {}) {
       });
     committed = !args['dry-run'];
     try {
-      (runtime.writeJsonReport || writeJsonReport)(reportReservation, report);
+      await writeAndPublishJsonReport(reportPublication, report, runtime);
     } catch (error) {
       if (committed) {
+        const detail = error.message.replace(/^report publish failed:\s*/i, '');
         throw new Error(
-          `import committed but report write failed; backup path: ${report.backup_path}; ${error.message}`,
+          `import committed but report publish failed; backup path: ${report.backup_path}; ${detail}`,
         );
       }
       throw error;
     }
     return report;
   } finally {
-    releaseReportReservation(reportReservation, !committed);
+    cleanupPrivateStagingDirectory(reportPublication?.stagingDirectory);
   }
 }
 
