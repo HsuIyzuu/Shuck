@@ -1888,8 +1888,9 @@ function renderWordResults() {
   const loadMore=document.getElementById('load-more-words');
   const errorBox=document.getElementById('lexicon-error');
   const errorText=document.getElementById('lexicon-error-text');
+  const visibility=VocabularyState.getVocabularyVisibility(wordQuery);
   if(errorBox){
-    errorBox.hidden=!wordQuery.error;
+    errorBox.hidden=!visibility.showError;
     if(errorText) errorText.textContent=wordQuery.error;
   }
   if(resultsCopy){
@@ -1904,7 +1905,7 @@ function renderWordResults() {
   if(wordQuery.loading&&!words.length){
     grid.innerHTML='';
     empty.style.display='none';
-  } else if(!words.length){
+  } else if(visibility.showEmpty){
     grid.innerHTML=''; empty.style.display='block';
     empty.querySelector('p').innerHTML=wordQuery.level==='all'&&!wordQuery.mastered&&!wordQuery.q
       ?'No confirmed Lexicon entries yet.<br>Use <strong>Input</strong> to build your next word set.'
@@ -1914,8 +1915,8 @@ function renderWordResults() {
     grid.innerHTML=words.map(w=>renderWordCard(w)).join('');
   }
   if(loadMore){
-    loadMore.hidden=!wordQuery.cursor;
-    loadMore.disabled=wordQuery.loading||!wordQuery.cursor;
+    loadMore.hidden=!visibility.showLoadMore;
+    loadMore.disabled=visibility.disableLoadMore;
   }
 }
 

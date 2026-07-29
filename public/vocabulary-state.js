@@ -149,6 +149,10 @@
       const requestGeneration = reset ? ++generation : generation;
       const previousItems = state.items;
       const previousCursor = state.cursor;
+      if (reset) {
+        state.items = [];
+        state.cursor = null;
+      }
       state.loading = true;
       state.error = '';
       notify();
@@ -168,8 +172,10 @@
         })
         .catch((error) => {
           if (requestGeneration === generation) {
-            state.items = previousItems;
-            state.cursor = previousCursor;
+            if (!reset) {
+              state.items = previousItems;
+              state.cursor = previousCursor;
+            }
             state.error = error && error.message ? error.message : 'Could not load vocabulary';
             onError(error);
           }
@@ -225,6 +231,19 @@
     return true;
   }
 
+  function getVocabularyVisibility(state) {
+    const showError = Boolean(state.error);
+    const loading = Boolean(state.loading);
+    const hasItems = Array.isArray(state.items) && state.items.length > 0;
+    const showLoadMore = Boolean(state.cursor);
+    return {
+      showEmpty: !loading && !showError && !hasItems,
+      showError,
+      showLoadMore,
+      disableLoadMore: loading || !showLoadMore,
+    };
+  }
+
   async function seedWordsIfEmpty({ getWords, addWord, seeds }) {
     const page = validateWordPage(await getWords({ limit: 1 }));
     if (page.items.length) return false;
@@ -236,6 +255,7 @@
     createVocabularyController,
     createWordsApi,
     getDraftLevel,
+    getVocabularyVisibility,
     seedWordsIfEmpty,
     setDraftLevelValue,
   };

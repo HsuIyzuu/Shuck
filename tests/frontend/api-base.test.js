@@ -193,8 +193,9 @@ test('load more appends items and null pagination hides and disables its control
   assert.match(html, /function loadMoreWords\(\)\{\s*return vocabularyController\.loadMore\(\);\s*\}/);
   assert.match(stateModule, /\[\.\.\.previousItems, \.\.\.result\.items\]/);
   assert.match(stateModule, /state\.cursor = result\.next_cursor/);
-  assert.match(html, /loadMore\.hidden=!wordQuery\.cursor/);
-  assert.match(html, /loadMore\.disabled=wordQuery\.loading\|\|!wordQuery\.cursor/);
+  assert.match(html, /const visibility=VocabularyState\.getVocabularyVisibility\(wordQuery\)/);
+  assert.match(html, /loadMore\.hidden=!visibility\.showLoadMore/);
+  assert.match(html, /loadMore\.disabled=visibility\.disableLoadMore/);
   assert.match(html, /id="lexicon-error"[\s\S]*onclick="retryWords\(\)"/);
 });
 
@@ -280,21 +281,38 @@ test('executable pagination preserves state on failure and recovers controls for
   assert.equal(controller.state.error, '');
 });
 
-test('executable failed reset preserves loaded items and cursor while exposing a retry error', async () => {
+test('executable reset clears visible state immediately and stays cleared on failure', async () => {
   const { createVocabularyController } = require('../../public/vocabulary-state.js');
+  const resetRequest = deferred();
   const controller = createVocabularyController({
-    getWords: async () => {
-      throw new Error('reset failed');
-    },
+    getWords: async () => resetRequest.promise,
   });
   controller.state.items = [{ word: 'keep-me' }];
   controller.state.cursor = 'keep-cursor';
 
-  await controller.refresh({ reset: true });
-  assert.deepEqual(controller.state.items, [{ word: 'keep-me' }]);
-  assert.equal(controller.state.cursor, 'keep-cursor');
+  const reset = controller.refresh({ reset: true });
+  assert.deepEqual(controller.state.items, []);
+  assert.equal(controller.state.cursor, null);
+  assert.equal(controller.state.loading, true);
+  resetRequest.reject(new Error('reset failed'));
+  await reset;
+  assert.deepEqual(controller.state.items, []);
+  assert.equal(controller.state.cursor, null);
   assert.equal(controller.state.loading, false);
   assert.match(controller.state.error, /reset failed/);
+});
+
+test('executable vocabulary visibility prioritizes retry error over normal empty state', () => {
+  const { getVocabularyVisibility } = require('../../public/vocabulary-state.js');
+
+  assert.deepEqual(
+    getVocabularyVisibility({ items: [], cursor: null, loading: false, error: 'offline' }),
+    { showEmpty: false, showError: true, showLoadMore: false, disableLoadMore: true }
+  );
+  assert.deepEqual(
+    getVocabularyVisibility({ items: [], cursor: null, loading: false, error: '' }),
+    { showEmpty: true, showError: false, showLoadMore: false, disableLoadMore: true }
+  );
 });
 
 test('executable initial seed aborts before mutation when the vocabulary read fails', async () => {
@@ -343,8 +361,8 @@ test('executable pagination prevents duplicates and ignores stale load-more resu
   assert.equal(calls[1].cursor, null);
   loadPage.resolve({ items: [{ word: 'stale' }], next_cursor: 'stale-cursor' });
   await firstLoad;
-  assert.deepEqual(controller.state.items.map((item) => item.word), ['old']);
-  assert.equal(controller.state.cursor, 'old-cursor');
+  assert.deepEqual(controller.state.items, []);
+  assert.equal(controller.state.cursor, null);
 
   resetPage.resolve({ items: [{ word: 'fresh' }], next_cursor: 'fresh-cursor' });
   await reset;
