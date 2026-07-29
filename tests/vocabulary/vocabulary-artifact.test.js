@@ -111,6 +111,52 @@ test('validateArtifact enforces every entry field and its required type', () => 
   );
 });
 
+test('validateArtifact enforces canonical entry keys, words, and semicolon-list items', () => {
+  const artifact = normalizeWorkbookRows(rows, metadata);
+  const entry = artifact.entries[0];
+  const withFirstEntry = (firstEntry) => ({
+    ...artifact,
+    entries: [firstEntry, ...artifact.entries.slice(1)],
+  });
+
+  assert.throws(
+    () => validateArtifact(withFirstEntry({ ...entry, extra: true })),
+    /extra/i,
+  );
+  assert.throws(
+    () => validateArtifact(withFirstEntry({ ...entry, word: ' carbon footprint' })),
+    /word/i,
+  );
+  assert.throws(
+    () => validateArtifact(withFirstEntry({ ...entry, word: 'carbon  footprint' })),
+    /word/i,
+  );
+  assert.throws(
+    () => validateArtifact(withFirstEntry({ ...entry, collocations: [''] })),
+    /collocations/i,
+  );
+  assert.throws(
+    () => validateArtifact(withFirstEntry({ ...entry, synonyms: [' emissions'] })),
+    /synonyms/i,
+  );
+});
+
+test('validateArtifact requires a closed level_counts object of nonnegative integers', () => {
+  const artifact = normalizeWorkbookRows(rows, metadata);
+
+  for (const levelCounts of [
+    { A: 1, B: 1 },
+    { A: 1, B: 1, C: 1, D: 0 },
+    { A: 1.5, B: 1, C: 1 },
+    { A: -1, B: 1, C: 1 },
+  ]) {
+    assert.throws(
+      () => validateArtifact({ ...artifact, level_counts: levelCounts }),
+      /level_counts/i,
+    );
+  }
+});
+
 test('validateArtifact rejects generation-time metadata', () => {
   const artifact = normalizeWorkbookRows(rows, metadata);
 
