@@ -141,6 +141,32 @@ test('validateArtifact enforces canonical entry keys, words, and semicolon-list 
   );
 });
 
+test('validateArtifact requires canonical ordinary text fields while allowing empty strings', () => {
+  const artifact = normalizeWorkbookRows(rows, metadata);
+  const entry = artifact.entries[0];
+  const withFirstEntry = (firstEntry) => ({
+    ...artifact,
+    entries: [firstEntry, ...artifact.entries.slice(1)],
+  });
+
+  for (const [field, value] of [
+    ['topic', ' Environment '],
+    ['chinese_meaning', '   '],
+    ['example_sentence', ' Example sentence. '],
+    ['learning_action', '   '],
+    ['notes', ' Important note '],
+  ]) {
+    assert.throws(
+      () => validateArtifact(withFirstEntry({ ...entry, [field]: value })),
+      new RegExp(field),
+    );
+  }
+  assert.throws(
+    () => validateArtifact(withFirstEntry({ ...entry, sentence_pattern: [' a pattern '] })),
+    /sentence_pattern/i,
+  );
+});
+
 test('validateArtifact requires a closed level_counts object of nonnegative integers', () => {
   const artifact = normalizeWorkbookRows(rows, metadata);
 
