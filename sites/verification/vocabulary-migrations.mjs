@@ -131,6 +131,21 @@ function executeMigration(database, sql) {
   database.exec(sql.replaceAll("--> statement-breakpoint", ""));
 }
 
+function executeD1FinalMigration(database, sql) {
+  database.exec("BEGIN");
+  try {
+    executeMigration(database, sql);
+    database.exec("COMMIT");
+  } catch (error) {
+    try {
+      database.exec("ROLLBACK");
+    } catch (rollbackError) {
+      if (!/no transaction is active/i.test(rollbackError.message)) throw rollbackError;
+    }
+    throw error;
+  }
+}
+
 async function applyGeneratedSequence(database, manifest) {
   const files = await loadGeneratedSql(manifest);
   executeMigration(database, files.get("0001_ielts_vocabulary_schema.sql"));
@@ -139,7 +154,7 @@ async function applyGeneratedSequence(database, manifest) {
   }
   const finalName = [...files.keys()].find((name) => /_apply\.sql$/.test(name));
   assert.ok(finalName, "final apply migration must be generated");
-  executeMigration(database, files.get(finalName));
+  executeD1FinalMigration(database, files.get(finalName));
   return files;
 }
 
@@ -402,11 +417,11 @@ test("swapped strike fingerprint mapping aborts before any live mutation", async
   const { finalSql } = await prepareGeneratedSequence(database, manifest);
   const before = wordsSnapshot(database);
 
-  assert.throws(() => executeMigration(database, finalSql), /constraint/i);
+  assert.throws(() => executeD1FinalMigration(database, finalSql), /constraint/i);
   assert.deepEqual(wordsSnapshot(database), before);
 });
 
-test("tag cleanup removes only the three legacy categories inside the final transaction", async () => {
+test("tag cleanup removes only the three legacy categories inside the D1 transaction", async () => {
   const database = createLegacyDatabase();
   const entry = workbook.entries.find((item) => item.word === "abandon");
   const legacy = insertLegacy(database, {
@@ -423,8 +438,6 @@ test("tag cleanup removes only the three legacy categories inside the final tran
   const row = database.prepare("SELECT tags FROM words WHERE id = ?").get(legacy.id);
   assert.deepEqual(JSON.parse(row.tags), ["mastered", "custom"]);
   const finalSql = [...files.entries()].find(([name]) => /_apply\.sql$/.test(name))[1];
-  assert.ok(finalSql.indexOf("BEGIN TRANSACTION") < finalSql.indexOf("UPDATE words\nSET tags"));
-  assert.ok(finalSql.indexOf("UPDATE words\nSET tags") < finalSql.lastIndexOf("COMMIT"));
   assert.match(finalSql, /'pronunciation', 'meaning', 'memory'/);
 });
 
@@ -441,7 +454,7 @@ test("stale identity aborts the final migration with zero live mutation", async 
   database.prepare("UPDATE words SET word = 'changed after preflight' WHERE id = ?").run(legacy.id);
   const before = wordsSnapshot(database);
 
-  assert.throws(() => executeMigration(database, finalSql), /constraint/i);
+  assert.throws(() => executeD1FinalMigration(database, finalSql), /constraint/i);
   assert.deepEqual(wordsSnapshot(database), before);
 });
 
@@ -458,7 +471,7 @@ test("unexpected production row aborts the final migration with zero live mutati
   insertLegacy(database, { word: "unexpected production row" });
   const before = wordsSnapshot(database);
 
-  assert.throws(() => executeMigration(database, finalSql), /constraint/i);
+  assert.throws(() => executeD1FinalMigration(database, finalSql), /constraint/i);
   assert.deepEqual(wordsSnapshot(database), before);
 });
 
@@ -479,7 +492,7 @@ test("post-merge row or level assertion failure rolls back every live mutation",
   `).run();
   const before = wordsSnapshot(database);
 
-  assert.throws(() => executeMigration(database, finalSql), /constraint/i);
+  assert.throws(() => executeD1FinalMigration(database, finalSql), /constraint/i);
   assert.deepEqual(wordsSnapshot(database), before);
 });
 
@@ -501,7 +514,7 @@ test("complete staging and final sequence is repeatable without row growth or pr
   const stagingFiles = [...files.entries()].filter(([name]) => /_stage_\d+\.sql$/.test(name));
   for (const [, sql] of stagingFiles) executeMigration(database, sql);
   const finalSql = [...files.entries()].find(([name]) => /_apply\.sql$/.test(name))[1];
-  executeMigration(database, finalSql);
+  executeD1FinalMigration(database, finalSql);
 
   assert.deepEqual(wordsSnapshot(database), afterFirst);
   const preserved = database.prepare("SELECT * FROM words WHERE id = ?").get(legacy.id);
@@ -509,9 +522,15 @@ test("complete staging and final sequence is repeatable without row growth or pr
   assert.deepEqual(JSON.parse(preserved.tags), ["mastered", "custom"]);
 });
 
-test("final apply cleanup tolerates an already-absent staging table", async () => {
+test("final apply relies on D1 outer atomicity and has no explicit transaction control", async () => {
   const files = await loadGeneratedSql(fixtureManifest());
   const finalSql = [...files.entries()].find(([name]) => /_apply\.sql$/.test(name))[1];
+  const sourceSql = await readFile(
+    new URL("../drizzle/0018_ielts_vocabulary_apply.sql", import.meta.url),
+    "utf8",
+  );
 
   assert.match(finalSql, /DROP TABLE IF EXISTS vocabulary_import_staging;/);
+  assert.doesNotMatch(finalSql, /^\s*(?:BEGIN(?:\s+TRANSACTION)?|COMMIT)\s*;/im);
+  assert.equal(sourceSql, finalSql);
 });

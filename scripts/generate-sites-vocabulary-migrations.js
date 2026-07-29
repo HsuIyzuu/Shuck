@@ -307,9 +307,7 @@ function strikeFingerprintGuardSql(strikeTargets) {
 
 function finalApplySql(manifest, strikeTargets) {
   const strikeGuard = strikeFingerprintGuardSql(strikeTargets);
-  return `BEGIN TRANSACTION;
-
-CREATE TEMP TABLE vocabulary_reconciliation_manifest (
+  return `CREATE TEMP TABLE vocabulary_reconciliation_manifest (
   id INTEGER PRIMARY KEY,
   normalized_word TEXT NOT NULL,
   source_key TEXT NOT NULL UNIQUE
@@ -549,7 +547,6 @@ THEN 1 ELSE 0 END;
 DROP TABLE vocabulary_import_guard;
 DROP TABLE vocabulary_reconciliation_manifest;
 DROP TABLE IF EXISTS vocabulary_import_staging;
-COMMIT;
 `;
 }
 

@@ -1,5 +1,3 @@
-BEGIN TRANSACTION;
-
 CREATE TEMP TABLE vocabulary_reconciliation_manifest (
   id INTEGER PRIMARY KEY,
   normalized_word TEXT NOT NULL,
@@ -407,4 +405,3 @@ THEN 1 ELSE 0 END;
 DROP TABLE vocabulary_import_guard;
 DROP TABLE vocabulary_reconciliation_manifest;
 DROP TABLE IF EXISTS vocabulary_import_staging;
-COMMIT;

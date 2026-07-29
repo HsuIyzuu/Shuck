@@ -36,4 +36,8 @@ test("build contains the Sites worker, D1 config, and migration", async () => {
     "utf8",
   );
   assert.match(finalMigration, /DROP TABLE IF EXISTS vocabulary_import_staging;/);
+  assert.doesNotMatch(
+    finalMigration,
+    /^\s*(?:BEGIN(?:\s+TRANSACTION)?|COMMIT)\s*;/im,
+  );
 });
