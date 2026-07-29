@@ -122,6 +122,25 @@ test('mastered mutation remains independent from the A B C level', () => {
   assert.doesNotMatch(html, /toggleMastered\([^)]*\)[\s\S]{0,250}DB\.updateWord\([^)]*\{level/);
 });
 
+test('draft level controls render A B C Mastered and persist the selected level', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const draftRenderer = html.match(/function renderDraftGroup\(group\)\{([\s\S]*?)\n\}/);
+  const persistDraft = html.match(/async function persistDraftCardEdits\(card\)\{([\s\S]*?)\n\}/);
+
+  assert.ok(draftRenderer, 'expected draft review renderer');
+  assert.ok(persistDraft, 'expected draft edit persistence');
+  assert.match(draftRenderer[1], /const currentLevel=LEVEL_CFG\[card\.level\]\?card\.level:'C'/);
+  assert.match(
+    draftRenderer[1],
+    /Object\.entries\(LEVEL_CFG\)[\s\S]*data-level="\$\{level\}"[\s\S]*aria-label="Level \$\{cfg\.label\}, \$\{currentLevel===level\?'selected':'not selected'\}"[\s\S]*setDraftLevel\(\$\{card\.id\}, '\$\{level\}', '\$\{currentLevel\}'\)[\s\S]*Object\.entries\(TAG_CFG\)/
+  );
+  assert.match(
+    html,
+    /function setDraftLevel\(id,level,currentLevel\)\{\s*if\(currentLevel===level\) return;\s*if\(!activeDraftGroup\) return;[\s\S]*card\.level=level;\s*renderDraftGroup\(activeDraftGroup\);\s*\}/
+  );
+  assert.match(persistDraft[1], /level: card\.level\|\|'C'/);
+});
+
 test('word query maps level mastered search limit and cursor to the API', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
   const getWords = html.match(/getWords:\s*async \(query=\{\}\)\s*=>\s*\{([\s\S]*?)\n\s*\},\n\s*addWord:/);

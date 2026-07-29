@@ -1650,6 +1650,15 @@ function toggleDraftTag(id, tag){
   renderDraftGroup(activeDraftGroup);
 }
 
+function setDraftLevel(id,level,currentLevel){
+  if(currentLevel===level) return;
+  if(!activeDraftGroup) return;
+  const card=activeDraftGroup.cards.find(item=>item.id===id);
+  if(!card) return;
+  card.level=level;
+  renderDraftGroup(activeDraftGroup);
+}
+
 function toggleDuplicateSummary(force){
   const wrap=document.getElementById('duplicate-review-card');
   const list=document.getElementById('duplicate-candidate-list');
@@ -1716,6 +1725,7 @@ function renderDraftGroup(group){
   list.innerHTML=group.cards.map((card, index)=>{
     const selected=selectedDraftIds.includes(card.id);
     const tags=Array.isArray(card.tags)?card.tags:[];
+    const currentLevel=LEVEL_CFG[card.level]?card.level:'C';
     return `
       <div class="card draft-card" style="${selected?'':'opacity:.72'}">
         <div class="draft-card-header">
@@ -1752,8 +1762,11 @@ function renderDraftGroup(group){
               <textarea oninput="updateDraftCardField(${card.id}, 'synonyms', splitList(this.value))">${(card.synonyms||[]).join(', ')}</textarea>
             </div>
             <div>
-              <label class="form-label">Tags</label>
+              <label class="form-label">Level and status</label>
               <div class="tag-picker">
+                ${Object.entries(LEVEL_CFG).map(([level,cfg])=>`
+                  <button type="button" class="tag-pick-btn ${currentLevel===level?'sel':''}" data-level="${level}" aria-pressed="${currentLevel===level?'true':'false'}" aria-label="Level ${cfg.label}, ${currentLevel===level?'selected':'not selected'}" title="Level ${cfg.label}" style="${getLevelStyleVars(level)}" onclick="setDraftLevel(${card.id}, '${level}', '${currentLevel}')"><span class="tag-swatch" aria-hidden="true"></span>${cfg.label}</button>
+                `).join('')}
                 ${Object.entries(TAG_CFG).map(([tag,cfg])=>`
                   <button type="button" class="tag-pick-btn ${tags.includes(tag)?'sel':''}" aria-pressed="${tags.includes(tag)?'true':'false'}" aria-label="${cfg.label}, ${tags.includes(tag)?'selected':'not selected'}" style="${getTagStyleVars(tag)}" onclick="toggleDraftTag(${card.id}, '${tag}')"><span class="tag-swatch" aria-hidden="true"></span>${cfg.label}</button>
                 `).join('')}
@@ -2052,6 +2065,7 @@ async function persistDraftCardEdits(card){
     synonyms: card.synonyms || [],
     notes: card.notes,
     tags: card.tags || [],
+    level: card.level||'C',
   });
 }
 
