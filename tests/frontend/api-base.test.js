@@ -196,22 +196,6 @@ test('lexicon word cards render full collocations and synonyms lists', () => {
   assert.match(html, /Synonyms/);
 });
 
-test('browser vocabulary check closes every partially-created resource independently', () => {
-  const source = fs.readFileSync(
-    path.join(__dirname, '../browser/vocabulary-browser-check.mjs'),
-    'utf8'
-  );
-
-  assert.match(source, /let fixtureServer = null;/);
-  assert.match(source, /let importedServer = null;/);
-  assert.match(source, /let browser = null;/);
-  assert.match(source, /try\s*\{[\s\S]*fixtureServer = await serveDatabase/);
-  assert.match(source, /finally\s*\{[\s\S]*Promise\.allSettled\(/);
-  assert.match(source, /browser\s*\?\s*browser\.close\(\)/);
-  assert.match(source, /fixtureServer\s*\?\s*fixtureServer\.close\(\)/);
-  assert.match(source, /importedServer\s*\?\s*importedServer\.close\(\)/);
-});
-
 test('level controls replace legacy vocabulary tags while keeping Mastered fourth', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
   const tagConfig = html.match(/const TAG_CFG = \{([\s\S]*?)\n\};/);

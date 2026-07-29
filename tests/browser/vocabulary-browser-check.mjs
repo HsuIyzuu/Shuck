@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
+import { closeResources, serveDatabase } from './vocabulary-browser-resources.mjs';
 
 const require = createRequire(import.meta.url);
-const { createApp } = require('../../server');
 const { importVocabularyDatabase } = require('../../scripts/import-ielts-vocabulary');
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -30,32 +29,6 @@ async function copyDatabase(source, destination) {
   } finally {
     sourceDb.close();
   }
-}
-
-async function serveDatabase(dbPath) {
-  const app = createApp({ dbPath });
-  const server = http.createServer(app);
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const { port } = server.address();
-  return {
-    url: `http://127.0.0.1:${port}/`,
-    async close() {
-      let closeError;
-      try {
-        await new Promise((resolve, reject) => {
-          server.close((error) => error ? reject(error) : resolve());
-        });
-      } catch (error) {
-        closeError = error;
-      } finally {
-        app.closeDb();
-      }
-      if (closeError) throw closeError;
-    },
-  };
 }
 
 async function openLexicon(page, url) {
@@ -244,6 +217,7 @@ async function run() {
   let fixtureServer = null;
   let importedServer = null;
   let browser = null;
+  let primaryError = null;
   try {
     fixtureServer = await serveDatabase(fixtureDb);
     importedServer = await serveDatabase(importedDb);
@@ -389,12 +363,14 @@ async function run() {
       'mobile full-corpus page must not overflow horizontally'
     );
     await fullContext.close();
+  } catch (error) {
+    primaryError = error;
   } finally {
-    await Promise.allSettled([
-      browser ? browser.close() : Promise.resolve(),
-      fixtureServer ? fixtureServer.close() : Promise.resolve(),
-      importedServer ? importedServer.close() : Promise.resolve(),
-    ]);
+    await closeResources([
+      browser ? { label: 'browser', close: () => browser.close() } : null,
+      fixtureServer ? { label: 'fixture server', close: () => fixtureServer.close() } : null,
+      importedServer ? { label: 'imported server', close: () => importedServer.close() } : null,
+    ], primaryError);
   }
 }
 
