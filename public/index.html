@@ -1876,9 +1876,9 @@ function renderWordCard(w){
           ${renderWordDetail('Definition',w.english_definition||w.def)}
           ${renderWordDetail('IELTS Example',w.example_sentence||w.ex,'word-ex')}
           ${renderWordDetail('IELTS Usage',[w.register,w.ielts_usage].filter(Boolean).join(' · '))}
-          ${renderWordDetail('Collocations',(w.collocations||[]).join(' · '))}
-          ${renderWordDetail('Sentence Pattern',(w.sentence_pattern||[]).join(' · '))}
-          ${renderWordDetail('Synonyms',(w.synonyms||[]).join(' · '))}
+          ${renderWordDetail('Collocations',VocabularyState.normalizeWordDetailItems(w.collocations).join(' · '))}
+          ${renderWordDetail('Sentence Pattern',VocabularyState.normalizeWordDetailItems(w.sentence_pattern).join(' · '))}
+          ${renderWordDetail('Synonyms',VocabularyState.normalizeWordDetailItems(w.synonyms).join(' · '))}
           ${renderWordDetail('Learning Action',w.learning_action)}
           ${renderWordDetail('Notes',w.notes)}
         </div>

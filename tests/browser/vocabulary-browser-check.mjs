@@ -43,10 +43,17 @@ async function serveDatabase(dbPath) {
   return {
     url: `http://127.0.0.1:${port}/`,
     async close() {
-      await new Promise((resolve, reject) => {
-        server.close((error) => error ? reject(error) : resolve());
-      });
-      app.closeDb();
+      let closeError;
+      try {
+        await new Promise((resolve, reject) => {
+          server.close((error) => error ? reject(error) : resolve());
+        });
+      } catch (error) {
+        closeError = error;
+      } finally {
+        app.closeDb();
+      }
+      if (closeError) throw closeError;
     },
   };
 }
@@ -234,10 +241,13 @@ async function run() {
     backupDirectory: backupDir,
   });
 
-  const fixtureServer = await serveDatabase(fixtureDb);
-  const importedServer = await serveDatabase(importedDb);
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  let fixtureServer = null;
+  let importedServer = null;
+  let browser = null;
   try {
+    fixtureServer = await serveDatabase(fixtureDb);
+    importedServer = await serveDatabase(importedDb);
+    browser = await chromium.launch({ channel: 'chrome', headless: true });
     const fixtureContext = await browser.newContext({
       viewport: baseline.captures.desktop.requestedDomViewport,
     });
@@ -380,9 +390,11 @@ async function run() {
     );
     await fullContext.close();
   } finally {
-    await browser.close();
-    await fixtureServer.close();
-    await importedServer.close();
+    await Promise.allSettled([
+      browser ? browser.close() : Promise.resolve(),
+      fixtureServer ? fixtureServer.close() : Promise.resolve(),
+      importedServer ? importedServer.close() : Promise.resolve(),
+    ]);
   }
 }
 

@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 function deferred() {
   let resolve;
@@ -133,6 +134,59 @@ test('lexicon card backs conditionally render escaped rich details without empty
   assert.doesNotMatch(back[1], /\.slice\(0,\s*2\)/);
 });
 
+test('malformed list-shaped word details cannot blank card rendering', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const VocabularyState = require('../../public/vocabulary-state.js');
+  const cardRenderer = html.match(/function renderWordCard\(w\)\{([\s\S]*?)\n\}\n\nfunction renderWordResults/);
+  const detailRenderer = html.match(/function renderWordDetail\(label,value,className = ''\)\{([\s\S]*?)\n\}/);
+
+  assert.equal(typeof VocabularyState.normalizeWordDetailItems, 'function');
+  assert.deepEqual(VocabularyState.normalizeWordDetailItems([' one ', null, {}, 'two', '']), ['one', 'two']);
+  assert.deepEqual(VocabularyState.normalizeWordDetailItems('["one"," two ",null]'), ['one', 'two']);
+  assert.deepEqual(VocabularyState.normalizeWordDetailItems('plain text'), ['plain text']);
+  for (const unsupported of [null, 7, {}, { join() { throw new Error('must not call join'); } }]) {
+    assert.deepEqual(VocabularyState.normalizeWordDetailItems(unsupported), []);
+  }
+
+  assert.ok(cardRenderer);
+  assert.ok(detailRenderer);
+  assert.doesNotMatch(cardRenderer[1], /\(w\.(?:collocations|synonyms)\|\|\[\]\)\.join/);
+  const context = {
+    VocabularyState,
+    LEVEL_CFG: {
+      A: { label: 'A' },
+      B: { label: 'B' },
+      C: { label: 'C' },
+    },
+    TAG_CFG: {},
+    escapeHtml: (value) => String(value ?? '').replace(/[&<>"']/g, ''),
+    getLevelStyleVars: () => '',
+    getTagStyleVars: () => '',
+  };
+  vm.runInNewContext(
+    `function renderWordDetail(label,value,className = ''){${detailRenderer[1]}\n}
+     function renderWordCard(w){${cardRenderer[1]}\n}
+     this.renderWordCard = renderWordCard;`,
+    context
+  );
+  const malformed = {
+    id: 1,
+    word: 'safe',
+    level: 'C',
+    tags: [],
+    topic: 'Still rendered',
+    collocations: { join() { throw new Error('must not call join'); } },
+    synonyms: 42,
+    sentence_pattern: null,
+  };
+  assert.doesNotThrow(() => [malformed, { ...malformed, id: 2, word: 'second' }]
+    .map((word) => context.renderWordCard(word)).join(''));
+  const rendered = context.renderWordCard(malformed);
+  assert.match(rendered, /Still rendered/);
+  assert.doesNotMatch(rendered, /<div class="card-label">Collocations<\/div>/);
+  assert.doesNotMatch(rendered, /<div class="card-label">Synonyms<\/div>/);
+});
+
 test('lexicon word cards render full collocations and synonyms lists', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
 
@@ -140,6 +194,22 @@ test('lexicon word cards render full collocations and synonyms lists', () => {
   assert.match(html, /class="word-detail-stack"/);
   assert.match(html, /Collocations/);
   assert.match(html, /Synonyms/);
+});
+
+test('browser vocabulary check closes every partially-created resource independently', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, '../browser/vocabulary-browser-check.mjs'),
+    'utf8'
+  );
+
+  assert.match(source, /let fixtureServer = null;/);
+  assert.match(source, /let importedServer = null;/);
+  assert.match(source, /let browser = null;/);
+  assert.match(source, /try\s*\{[\s\S]*fixtureServer = await serveDatabase/);
+  assert.match(source, /finally\s*\{[\s\S]*Promise\.allSettled\(/);
+  assert.match(source, /browser\s*\?\s*browser\.close\(\)/);
+  assert.match(source, /fixtureServer\s*\?\s*fixtureServer\.close\(\)/);
+  assert.match(source, /importedServer\s*\?\s*importedServer\.close\(\)/);
 });
 
 test('level controls replace legacy vocabulary tags while keeping Mastered fourth', () => {

@@ -231,6 +231,29 @@
     return true;
   }
 
+  function normalizeWordDetailItems(value) {
+    let items = value;
+    if (typeof value === 'string') {
+      const text = value.trim();
+      if (!text) return [];
+      if (text.startsWith('[') && text.endsWith(']')) {
+        try {
+          const parsed = JSON.parse(text);
+          items = Array.isArray(parsed) ? parsed : [text];
+        } catch {
+          items = [text];
+        }
+      } else {
+        items = [text];
+      }
+    }
+    if (!Array.isArray(items)) return [];
+    return items
+      .filter((item) => typeof item === 'string')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
   function getVocabularyVisibility(state) {
     const showError = Boolean(state.error);
     const loading = Boolean(state.loading);
@@ -256,6 +279,7 @@
     createWordsApi,
     getDraftLevel,
     getVocabularyVisibility,
+    normalizeWordDetailItems,
     seedWordsIfEmpty,
     setDraftLevelValue,
   };
