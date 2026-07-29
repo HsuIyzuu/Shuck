@@ -551,7 +551,7 @@ test('grouped confirmation saves words and removes the confirmed draft rows', as
     const { response: wordsResponse, body: wordsBody } = await requestJson(baseUrl, '/api/words');
     assert.equal(wordsResponse.status, 200);
     assert.equal(wordsBody.ok, true);
-    assert.equal(wordsBody.data.length, draftIds.length);
+    assert.equal(wordsBody.data.items.length, draftIds.length);
 
     const { response: repeatResponse, body: repeatBody } = await requestJson(
       baseUrl,
@@ -613,9 +613,9 @@ test('GET /api/words includes pronunciation objects for confirmed rows with pron
     const { response, body } = await requestJson(baseUrl, '/api/words');
     assert.equal(response.status, 200);
     assert.equal(body.ok, true);
-    assert.equal(body.data.length, 1);
-    assert.equal(body.data[0].pronunciation.audio_url, 'https://audio.example/bank-noun.mp3');
-    assert.equal(body.data[0].pronunciation.phonetic_text, '/bæŋk/');
+    assert.equal(body.data.items.length, 1);
+    assert.equal(body.data.items[0].pronunciation.audio_url, 'https://audio.example/bank-noun.mp3');
+    assert.equal(body.data.items[0].pronunciation.phonetic_text, '/bæŋk/');
   } finally {
     await close();
   }
@@ -643,8 +643,8 @@ test('GET /api/words returns a null pronunciation for legacy rows without audio 
     const { response, body } = await requestJson(baseUrl, '/api/words');
     assert.equal(response.status, 200);
     assert.equal(body.ok, true);
-    assert.equal(body.data.length, 1);
-    assert.equal(body.data[0].pronunciation, null);
+    assert.equal(body.data.items.length, 1);
+    assert.equal(body.data.items[0].pronunciation, null);
   } finally {
     await close();
   }
@@ -931,9 +931,9 @@ test('GET /api/words returns normalized fields for legacy rows', async () => {
     const { response, body } = await requestJson(baseUrl, '/api/words');
     assert.equal(response.status, 200);
     assert.equal(body.ok, true);
-    assert.equal(body.data.length, 1);
+    assert.equal(body.data.items.length, 1);
 
-    const [word] = body.data;
+    const [word] = body.data.items;
     assert.equal(word.word, 'legacy');
     assert.equal(word.pos, 'noun');
     assert.equal(word.part_of_speech, 'noun');
