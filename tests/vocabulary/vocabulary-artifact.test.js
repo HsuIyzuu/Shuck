@@ -1,7 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { spawnSync } = require('node:child_process');
 
 const {
   normalizeWorkbookRows,
@@ -18,6 +21,34 @@ const metadata = {
   workbook_sha256: 'a'.repeat(64),
   worksheet_name: 'IELTS Active Vocabulary',
 };
+const BUNDLED_NODE = '/Users/hsuiyzuu/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node';
+const BUNDLED_NODE_MODULES = '/Users/hsuiyzuu/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules';
+const GENERATOR_PATH = path.join(__dirname, '../../scripts/build-ielts-vocabulary-artifact.mjs');
+
+function stageGeneratorThroughSymlink(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ielts-vocab-cli-'));
+  const realStage = path.join(root, 'real-stage');
+  const linkedStage = path.join(root, 'linked-stage');
+  fs.mkdirSync(path.join(realStage, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(realStage, 'lib'), { recursive: true });
+  fs.copyFileSync(GENERATOR_PATH, path.join(realStage, 'scripts/build-ielts-vocabulary-artifact.mjs'));
+  fs.copyFileSync(path.join(__dirname, '../../lib/vocabulary-artifact.js'), path.join(realStage, 'lib/vocabulary-artifact.js'));
+  fs.symlinkSync(BUNDLED_NODE_MODULES, path.join(realStage, 'node_modules'), 'dir');
+  fs.symlinkSync(realStage, linkedStage, 'dir');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  return { root, linkedStage, scriptPath: path.join(linkedStage, 'scripts/build-ielts-vocabulary-artifact.mjs') };
+}
+
+function createRetentionFixtureDatabase(databasePath) {
+  const ids = [1, 3, 18, 19, 20, 21, 22];
+  const words = ['eloquent', 'pervasive', 'strike', 'strike', 'strike', 'strike', 'strike'];
+  const sql = [
+    'CREATE TABLE words (id INTEGER PRIMARY KEY, word TEXT, pos TEXT, hint TEXT, def TEXT, ex TEXT, part_of_speech TEXT, chinese_meaning TEXT, english_definition TEXT, example_sentence TEXT, collocations TEXT, synonyms TEXT, notes TEXT);',
+    ...ids.map((id, index) => `INSERT INTO words (id, word, pos, hint, def, ex) VALUES (${id}, '${words[index]}', 'verb', 'meaning ${id}', 'definition ${id}', 'example ${id}');`),
+  ].join('\n');
+  const result = spawnSync('sqlite3', [databasePath, sql], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+}
 
 test('normalizeWorkbookRows produces the deterministic representative artifact', () => {
   const artifact = normalizeWorkbookRows(rows, metadata);
@@ -200,6 +231,49 @@ test('stableStringifyArtifact recursively sorts object keys and has deterministi
     stableStringifyArtifact({ zebra: [{ b: 2, a: 1 }], alpha: { d: 4, c: 3 } }),
     '{\n  "alpha": {\n    "c": 3,\n    "d": 4\n  },\n  "zebra": [\n    {\n      "a": 1,\n      "b": 2\n    }\n  ]\n}\n',
   );
+});
+
+test('symlinked staged generator executes its CLI and reports invalid workbook input', (t) => {
+  const { root, scriptPath } = stageGeneratorThroughSymlink(t);
+  const databasePath = path.join(root, 'retention.db');
+  const retentionOutputPath = path.join(root, 'retention.json');
+  createRetentionFixtureDatabase(databasePath);
+
+  const retentionRun = spawnSync(BUNDLED_NODE, [
+    scriptPath,
+    '--retention-input', databasePath,
+    '--retention-output', retentionOutputPath,
+  ], { encoding: 'utf8' });
+  assert.equal(retentionRun.status, 0, retentionRun.stderr);
+  assert.ok(fs.existsSync(retentionOutputPath));
+  assert.equal(JSON.parse(fs.readFileSync(retentionOutputPath, 'utf8')).entries.length, 7);
+
+  const invalidWorkbookRun = spawnSync(BUNDLED_NODE, [
+    scriptPath,
+    '--input', path.join(root, 'missing.xlsx'),
+    '--output', path.join(root, 'missing-output.json'),
+  ], { encoding: 'utf8' });
+  assert.notEqual(invalidWorkbookRun.status, 0);
+  assert.match(invalidWorkbookRun.stderr, /--input path is missing/i);
+});
+
+test('selectVocabularyWorksheet chooses the exact worksheet name regardless of tab order', (t) => {
+  const { scriptPath } = stageGeneratorThroughSymlink(t);
+  const moduleUrl = pathToFileURL(scriptPath).href;
+  const probe = `
+    import { selectVocabularyWorksheet } from ${JSON.stringify(moduleUrl)};
+    const requested = { name: 'Vocabulary Database' };
+    const workbook = { worksheets: {
+      getItem(name) { if (name === 'Vocabulary Database') return requested; throw new Error('missing'); },
+      getItemAt() { return { name: 'Not the target' }; },
+    }};
+    if (selectVocabularyWorksheet(workbook) !== requested) throw new Error('did not select exact worksheet');
+    try { selectVocabularyWorksheet({ worksheets: { getItem() { throw new Error('missing'); } } }); }
+    catch (error) { if (/Vocabulary Database/.test(error.message)) process.exit(0); }
+    process.exit(1);
+  `;
+  const result = spawnSync(BUNDLED_NODE, ['--input-type=module', '--eval', probe], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test('committed IELTS workbook artifact has the complete validated corpus', () => {

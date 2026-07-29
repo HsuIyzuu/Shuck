@@ -2,6 +2,7 @@
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -98,10 +99,7 @@ export async function buildWorkbookArtifact(inputPath) {
   const workbookBytes = await fs.readFile(inputPath);
   const input = await FileBlob.load(inputPath);
   const workbook = await SpreadsheetFile.importXlsx(input);
-  const sheet = workbook.worksheets.getItemAt(0);
-  if (sheet.name !== WORKSHEET_NAME) {
-    throw new Error(`expected first worksheet to be ${JSON.stringify(WORKSHEET_NAME)}, found ${JSON.stringify(sheet.name)}`);
-  }
+  const sheet = selectVocabularyWorksheet(workbook);
 
   const usedRange = sheet.getUsedRange(true);
   const values = usedRange.values;
@@ -123,6 +121,14 @@ export async function buildWorkbookArtifact(inputPath) {
     workbook_sha256: sha256(workbookBytes),
     worksheet_name: WORKSHEET_NAME,
   });
+}
+
+export function selectVocabularyWorksheet(workbook) {
+  try {
+    return workbook.worksheets.getItem(WORKSHEET_NAME);
+  } catch {
+    throw new Error(`required worksheet is missing: ${WORKSHEET_NAME}`);
+  }
 }
 
 function queryRetentionRows(databasePath) {
@@ -252,7 +258,16 @@ async function main() {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isDirectEntrypoint(argvPath) {
+  if (!argvPath) return false;
+  try {
+    return realpathSync(argvPath) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectEntrypoint(process.argv[1])) {
   main().catch((error) => {
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;
