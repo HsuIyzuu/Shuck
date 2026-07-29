@@ -79,6 +79,49 @@ test('validateArtifact enforces artifact versions and source summary fields', ()
   );
 });
 
+test('validateArtifact enforces every entry field and its required type', () => {
+  const artifact = normalizeWorkbookRows(rows, metadata);
+  const entry = artifact.entries[0];
+  const withFirstEntry = (firstEntry) => ({
+    ...artifact,
+    entries: [firstEntry, ...artifact.entries.slice(1)],
+  });
+  const entryWithoutTopic = { ...entry };
+  delete entryWithoutTopic.topic;
+
+  assert.throws(
+    () => validateArtifact(withFirstEntry(entryWithoutTopic)),
+    /topic/i,
+  );
+  assert.throws(
+    () => validateArtifact(withFirstEntry({ ...entry, collocations: 'not an array' })),
+    /collocations.*array/i,
+  );
+  assert.throws(
+    () => validateArtifact(withFirstEntry({ ...entry, synonyms: [123] })),
+    /synonyms.*string/i,
+  );
+  assert.throws(
+    () => validateArtifact(withFirstEntry({ ...entry, chinese_meaning: [] })),
+    /chinese_meaning.*string/i,
+  );
+  assert.throws(
+    () => validateArtifact(withFirstEntry({ ...entry, source: 'another-source' })),
+    /source/i,
+  );
+});
+
+test('validateArtifact rejects generation-time metadata', () => {
+  const artifact = normalizeWorkbookRows(rows, metadata);
+
+  for (const key of ['generation_timestamp', 'generated_at']) {
+    assert.throws(
+      () => validateArtifact({ ...artifact, [key]: '2026-07-29T00:00:00.000Z' }),
+      new RegExp(key),
+    );
+  }
+});
+
 test('stableStringifyArtifact recursively sorts object keys and has deterministic bytes', () => {
   assert.equal(
     stableStringifyArtifact({ zebra: [{ b: 2, a: 1 }], alpha: { d: 4, c: 3 } }),
