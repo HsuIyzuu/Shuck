@@ -11,6 +11,7 @@ const {
 
 const fixturePath = path.join(__dirname, '../fixtures/ielts-vocabulary-rows.json');
 const expectedPath = path.join(__dirname, '../fixtures/ielts-vocabulary-artifact.expected.json');
+const EXPECTED_WORKBOOK_SHA256 = 'c822f7c1412342e69d0294e706b3bdeaf37e6a01818abfe387940bf9f64ee16f';
 const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
 const rows = fixture.valid_rows;
 const metadata = {
@@ -199,4 +200,70 @@ test('stableStringifyArtifact recursively sorts object keys and has deterministi
     stableStringifyArtifact({ zebra: [{ b: 2, a: 1 }], alpha: { d: 4, c: 3 } }),
     '{\n  "alpha": {\n    "c": 3,\n    "d": 4\n  },\n  "zebra": [\n    {\n      "a": 1,\n      "b": 2\n    }\n  ]\n}\n',
   );
+});
+
+test('committed IELTS workbook artifact has the complete validated corpus', () => {
+  const artifactPath = path.join(__dirname, '../../data/ielts-active-vocabulary.v1.json');
+  const artifact = JSON.parse(fs.readFileSync(artifactPath, 'utf8'));
+
+  assert.doesNotThrow(() => validateArtifact(artifact));
+  assert.equal(artifact.schema_version, 1);
+  assert.equal(artifact.normalized_key_algorithm_version, 1);
+  assert.equal(artifact.worksheet_name, 'Vocabulary Database');
+  assert.equal(artifact.workbook_sha256, EXPECTED_WORKBOOK_SHA256);
+  assert.equal(artifact.row_count, 3849);
+  assert.deepEqual(artifact.level_counts, { A: 623, B: 626, C: 2600 });
+  assert.equal(artifact.entries.length, 3849);
+  assert.equal(new Set(artifact.entries.map((entry) => entry.source_key)).size, 3849);
+  assert.equal(new Set(artifact.entries.map((entry) => entry.word.toLowerCase())).size, 3849);
+});
+
+test('committed local retention artifact is an immutable seven-card clean-start contract', () => {
+  const artifactPath = path.join(__dirname, '../../data/vocabulary-retention.v1.json');
+  const artifact = JSON.parse(fs.readFileSync(artifactPath, 'utf8'));
+  const entries = artifact.entries;
+  const retentionEntryFields = new Set([
+    'word', 'level', 'topic', 'part_of_speech', 'chinese_meaning',
+    'english_definition', 'example_sentence', 'collocations', 'synonyms',
+    'sentence_pattern', 'learning_action', 'notes', 'source', 'source_key',
+  ]);
+  const prohibitedFields = new Set([
+    'id', 'local_id', 'tags', 'mastered', 'pronunciation_id', 'pronunciation_data',
+    'created_at', 'updated_at', 'last_reviewed_at', 'review_count', 'next_review_at',
+  ]);
+
+  assert.deepEqual(new Set(Object.keys(artifact)), new Set(['schema_version', 'entries']));
+  assert.equal(artifact.schema_version, 1);
+  assert.ok(Array.isArray(entries));
+  assert.equal(entries.length, 7);
+  assert.deepEqual(entries.map((entry) => entry.word).sort(), [
+    'eloquent', 'pervasive', 'strike', 'strike', 'strike', 'strike', 'strike',
+  ]);
+  for (const entry of entries) {
+    assert.deepEqual(new Set(Object.keys(entry)), retentionEntryFields);
+    assert.equal(entry.level, 'C');
+    assert.equal(entry.source, 'local-vocabulary-retention');
+    assert.match(entry.source_key, /^local-vocabulary-retention:[a-f0-9]{64}$/);
+    assert.ok(Object.hasOwn(entry, 'part_of_speech'));
+    assert.ok(Object.hasOwn(entry, 'chinese_meaning'));
+    assert.ok(Object.hasOwn(entry, 'english_definition'));
+    assert.ok(Object.hasOwn(entry, 'example_sentence'));
+    assert.ok(Object.hasOwn(entry, 'collocations'));
+    assert.ok(Object.hasOwn(entry, 'synonyms'));
+    assert.ok(Object.hasOwn(entry, 'sentence_pattern'));
+    assert.ok(Object.hasOwn(entry, 'learning_action'));
+    assert.ok(Object.hasOwn(entry, 'notes'));
+    for (const field of prohibitedFields) assert.equal(Object.hasOwn(entry, field), false, `${field} must be omitted`);
+  }
+  assert.equal(entries.some((entry) => entry.word === 'strike' && entry.chinese_meaning === '打；击；撞'), false);
+  assert.equal(new Set(entries.map((entry) => entry.source_key)).size, 7);
+});
+
+test('committed corpus source keys are unique across workbook and local retention artifacts', () => {
+  const workbook = JSON.parse(fs.readFileSync(path.join(__dirname, '../../data/ielts-active-vocabulary.v1.json'), 'utf8'));
+  const retention = JSON.parse(fs.readFileSync(path.join(__dirname, '../../data/vocabulary-retention.v1.json'), 'utf8'));
+  const sourceKeys = [...workbook.entries, ...retention.entries].map((entry) => entry.source_key);
+
+  assert.equal(sourceKeys.length, 3856);
+  assert.equal(new Set(sourceKeys).size, 3856);
 });

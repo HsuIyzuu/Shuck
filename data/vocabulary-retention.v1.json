@@ -1,0 +1,157 @@
+{
+  "entries": [
+    {
+      "chinese_meaning": "fluent and persuasive",
+      "collocations": [],
+      "english_definition": "Fluent and persuasive in speaking or writing.",
+      "example_sentence": "She gave an eloquent speech at the ceremony.",
+      "learning_action": "",
+      "level": "C",
+      "notes": "",
+      "part_of_speech": "adjective",
+      "sentence_pattern": [],
+      "source": "local-vocabulary-retention",
+      "source_key": "local-vocabulary-retention:0393508eb1799784c7c3837b56b1c6c121a93239e804ef2bd58f48994c9beb6b",
+      "synonyms": [],
+      "topic": "",
+      "word": "eloquent"
+    },
+    {
+      "chinese_meaning": "spreading widely everywhere",
+      "collocations": [],
+      "english_definition": "Spreading widely throughout an area or group of people.",
+      "example_sentence": "Social media has had a pervasive influence on modern culture.",
+      "learning_action": "",
+      "level": "C",
+      "notes": "",
+      "part_of_speech": "adjective",
+      "sentence_pattern": [],
+      "source": "local-vocabulary-retention",
+      "source_key": "local-vocabulary-retention:03d30e134e4d0c1887c07cc125b21c76579022fb7ab4ddcd7b8ca467707bd3c8",
+      "synonyms": [],
+      "topic": "",
+      "word": "pervasive"
+    },
+    {
+      "chinese_meaning": "罢工",
+      "collocations": [
+        "go on strike",
+        "strike for rights",
+        "strike action",
+        "workers strike"
+      ],
+      "english_definition": "to refuse to work as a protest",
+      "example_sentence": "The workers decided to strike for better pay.",
+      "learning_action": "",
+      "level": "C",
+      "notes": "Used in labor or industrial contexts.",
+      "part_of_speech": "verb",
+      "sentence_pattern": [],
+      "source": "local-vocabulary-retention",
+      "source_key": "local-vocabulary-retention:66cea0367919249af4145533f0cb620c93cd8288884681b3f1d60336a6bcd35f",
+      "synonyms": [
+        "protest",
+        "walk out"
+      ],
+      "topic": "",
+      "word": "strike"
+    },
+    {
+      "chinese_meaning": "突然想到；给人印象",
+      "collocations": [
+        "it strikes me that",
+        "strike someone as",
+        "strike a thought",
+        "strike suddenly"
+      ],
+      "english_definition": "to suddenly come into someone's mind or give a particular impression",
+      "example_sentence": "It suddenly struck me that I had forgotten my keys.",
+      "learning_action": "",
+      "level": "C",
+      "notes": "Mental realization or impression.",
+      "part_of_speech": "verb",
+      "sentence_pattern": [],
+      "source": "local-vocabulary-retention",
+      "source_key": "local-vocabulary-retention:c287e0aa24eadaf6c8a43149be7ea03d78d2e1e38e47b9dc16a4a95c5f7c5bb0",
+      "synonyms": [
+        "occur",
+        "impress"
+      ],
+      "topic": "",
+      "word": "strike"
+    },
+    {
+      "chinese_meaning": "袭击；侵袭",
+      "collocations": [
+        "strike a city",
+        "strike suddenly",
+        "disaster strikes",
+        "illness strikes"
+      ],
+      "english_definition": "to affect or attack suddenly, especially something harmful",
+      "example_sentence": "An earthquake struck the city last night.",
+      "learning_action": "",
+      "level": "C",
+      "notes": "Used for disasters or sudden events.",
+      "part_of_speech": "verb",
+      "sentence_pattern": [],
+      "source": "local-vocabulary-retention",
+      "source_key": "local-vocabulary-retention:6f7213b2cc1f4dbdbc056f8faf83c9e1ef6ed39bf3b349cb19eb1340af6202c0",
+      "synonyms": [
+        "hit",
+        "attack"
+      ],
+      "topic": "",
+      "word": "strike"
+    },
+    {
+      "chinese_meaning": "敲（钟）；报时",
+      "collocations": [
+        "strike midnight",
+        "strike the hour",
+        "clock strikes",
+        "bell strikes"
+      ],
+      "english_definition": "to produce a sound by hitting, especially to indicate time",
+      "example_sentence": "The clock struck midnight.",
+      "learning_action": "",
+      "level": "C",
+      "notes": "Used with clocks or bells.",
+      "part_of_speech": "verb",
+      "sentence_pattern": [],
+      "source": "local-vocabulary-retention",
+      "source_key": "local-vocabulary-retention:db38ed51e093bc5cda3c3d2c2dcd083ce08821f2aee1cff1f1dcced9453a94f9",
+      "synonyms": [
+        "sound",
+        "chime"
+      ],
+      "topic": "",
+      "word": "strike"
+    },
+    {
+      "chinese_meaning": "划火柴；点燃",
+      "collocations": [
+        "strike a match",
+        "strike a light",
+        "strike fire",
+        "strike against"
+      ],
+      "english_definition": "to cause a match to light by rubbing it against a surface",
+      "example_sentence": "He struck a match to light the candle.",
+      "learning_action": "",
+      "level": "C",
+      "notes": "Specific to lighting matches.",
+      "part_of_speech": "verb",
+      "sentence_pattern": [],
+      "source": "local-vocabulary-retention",
+      "source_key": "local-vocabulary-retention:4fff3bdbf4eae32792fffa26d462a06d36db776693df5a628bc918579b0f910f",
+      "synonyms": [
+        "ignite",
+        "light"
+      ],
+      "topic": "",
+      "word": "strike"
+    }
+  ],
+  "schema_version": 1
+}
