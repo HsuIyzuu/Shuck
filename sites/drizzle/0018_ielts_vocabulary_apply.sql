@@ -3,6 +3,11 @@ CREATE TEMP TABLE vocabulary_reconciliation_manifest (
   normalized_word TEXT NOT NULL,
   source_key TEXT NOT NULL UNIQUE
 );
+INSERT INTO vocabulary_reconciliation_manifest (id, normalized_word, source_key)
+VALUES
+(1, 'eloquent', 'local-vocabulary-retention:0393508eb1799784c7c3837b56b1c6c121a93239e804ef2bd58f48994c9beb6b'),
+(2, 'mitigate', 'ielts-active:mitigate'),
+(3, 'pervasive', 'local-vocabulary-retention:03d30e134e4d0c1887c07cc125b21c76579022fb7ab4ddcd7b8ca467707bd3c8');
 
 CREATE TEMP TABLE vocabulary_import_guard (
   ok INTEGER NOT NULL CHECK (ok = 1)
@@ -11,7 +16,7 @@ CREATE TEMP TABLE vocabulary_import_guard (
 INSERT OR ROLLBACK INTO vocabulary_import_guard (ok)
 SELECT CASE WHEN (
   (
-    (SELECT COUNT(*) FROM words) = 0
+    (SELECT COUNT(*) FROM words) = 3
     AND (
       SELECT COUNT(*)
       FROM words AS live
@@ -19,7 +24,7 @@ SELECT CASE WHEN (
         ON manifest.id = live.id
        AND lower(trim(live.word)) = manifest.normalized_word
        AND (live.source_key IS NULL OR live.source_key = manifest.source_key)
-    ) = 0
+    ) = 3
   )
   OR (
     (SELECT COUNT(*) FROM words) = 3856
@@ -224,7 +229,7 @@ SELECT CASE WHEN (
   JOIN vocabulary_reconciliation_manifest AS manifest
     ON manifest.id = live.id
    AND live.source_key = manifest.source_key
-) = 0 THEN 1 ELSE 0 END;
+) = 3 THEN 1 ELSE 0 END;
 
 UPDATE words
 SET tags = (

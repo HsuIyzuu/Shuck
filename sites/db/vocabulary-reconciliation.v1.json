@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "inventory_count": 3,
+  "inventory_sha256": "607f5ff7922a7ee02ad97d1b15645cebcf8a111ea9d85ea11e6970f765812bc5",
+  "rows": [
+    {
+      "id": 1,
+      "normalized_word": "eloquent",
+      "source_key": "local-vocabulary-retention:0393508eb1799784c7c3837b56b1c6c121a93239e804ef2bd58f48994c9beb6b"
+    },
+    {
+      "id": 2,
+      "normalized_word": "mitigate",
+      "source_key": "ielts-active:mitigate"
+    },
+    {
+      "id": 3,
+      "normalized_word": "pervasive",
+      "source_key": "local-vocabulary-retention:03d30e134e4d0c1887c07cc125b21c76579022fb7ab4ddcd7b8ca467707bd3c8"
+    }
+  ]
+}

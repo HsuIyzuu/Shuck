@@ -522,15 +522,39 @@ test("complete staging and final sequence is repeatable without row growth or pr
   assert.deepEqual(JSON.parse(preserved.tags), ["mastered", "custom"]);
 });
 
-test("final apply relies on D1 outer atomicity and has no explicit transaction control", async () => {
-  const files = await loadGeneratedSql(fixtureManifest());
+test("production final apply packages the active non-empty reconciliation manifest", async () => {
+  const productionManifest = JSON.parse(await readFile(
+    new URL("../db/vocabulary-reconciliation.v1.json", import.meta.url),
+    "utf8",
+  ));
+  const files = await loadGeneratedSql(productionManifest);
   const finalSql = [...files.entries()].find(([name]) => /_apply\.sql$/.test(name))[1];
+  const emptyFiles = await loadGeneratedSql(fixtureManifest());
+  const emptyFinalSql = [...emptyFiles.entries()]
+    .find(([name]) => /_apply\.sql$/.test(name))[1];
   const sourceSql = await readFile(
     new URL("../drizzle/0018_ielts_vocabulary_apply.sql", import.meta.url),
     "utf8",
   );
+  const packagedSql = await readFile(
+    new URL("../dist/.openai/drizzle/0018_ielts_vocabulary_apply.sql", import.meta.url),
+    "utf8",
+  );
 
+  assert.ok(productionManifest.inventory_count > 0);
+  assert.notEqual(finalSql, emptyFinalSql);
+  for (const row of productionManifest.rows) {
+    assert.match(
+      finalSql,
+      new RegExp(`\\(${row.id}, '[^']+', '${row.source_key}'\\)`),
+    );
+  }
+  assert.match(
+    finalSql,
+    new RegExp(`\\(SELECT COUNT\\(\\*\\) FROM words\\) = ${productionManifest.inventory_count}`),
+  );
   assert.match(finalSql, /DROP TABLE IF EXISTS vocabulary_import_staging;/);
   assert.doesNotMatch(finalSql, /^\s*(?:BEGIN(?:\s+TRANSACTION)?|COMMIT)\s*;/im);
   assert.equal(sourceSql, finalSql);
+  assert.equal(packagedSql, sourceSql);
 });
