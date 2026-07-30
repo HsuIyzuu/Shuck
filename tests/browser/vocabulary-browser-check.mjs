@@ -213,6 +213,32 @@ async function run() {
     retentionArtifact,
     backupDirectory: backupDir,
   });
+  const archiveSeed = new Database(importedDb);
+  const allRows = archiveSeed.prepare('SELECT id, tags FROM words').all();
+  const updateTags = archiveSeed.prepare('UPDATE words SET tags = ? WHERE id = ?');
+  const updateSearchMarker = archiveSeed.prepare('UPDATE words SET notes = ? WHERE id = ?');
+  const masteredByLevel = archiveSeed.transaction(() => {
+    for (const row of allRows) {
+      const tags = JSON.parse(row.tags || '[]').filter((tag) => tag !== 'mastered');
+      updateTags.run(JSON.stringify(tags), row.id);
+    }
+    return ['A', 'B', 'C'].map((level) => {
+      const row = archiveSeed.prepare(`
+        SELECT id, word, level, tags
+        FROM words
+        WHERE level = ?
+        ORDER BY lower(trim(word)), id
+        LIMIT 1
+      `).get(level);
+      assert.ok(row, `expected a deterministic level ${level} fixture word`);
+      const tags = [...JSON.parse(row.tags || '[]'), 'mastered'];
+      const searchMarker = `archive-only-${level.toLowerCase()}-${row.id}`;
+      updateTags.run(JSON.stringify(tags), row.id);
+      updateSearchMarker.run(searchMarker, row.id);
+      return { id: row.id, word: row.word, level: row.level, searchMarker };
+    });
+  })();
+  archiveSeed.close();
 
   let fixtureServer = null;
   let importedServer = null;
@@ -241,6 +267,14 @@ async function run() {
     const page = await fullContext.newPage();
     await openLexicon(page, importedServer.url);
     assert.ok(await page.locator('.word-card').count() <= 60);
+    assert.ok(
+      await page.locator('.word-card').filter({ has: page.locator('.tag-badge', { hasText: 'Mastered' }) }).count() > 0,
+      'All must include mastered words without a search'
+    );
+    assert.ok(
+      await page.locator('.word-card').filter({ hasNot: page.locator('.tag-badge', { hasText: 'Mastered' }) }).count() > 0,
+      'All must include unmastered words without a search'
+    );
     await page.getByRole('button', { name: /load more/i }).click();
     await waitForCards(page, () => document.querySelectorAll('.word-card').length > 60);
     assert.ok(await page.locator('.word-card').count() > 60);
@@ -252,30 +286,83 @@ async function run() {
         return cards.length > 0 && cards.every((card) =>
           [...card.querySelectorAll('.tag-badge')].some((badge) =>
             badge.textContent.trim() === `Level ${expected}`
+          ) && ![...card.querySelectorAll('.tag-badge')].some((badge) =>
+            badge.textContent.trim() === 'Mastered'
           )
         );
       }, level);
       assert.ok((await cardLevels(page)).every((value) => value === level));
+      assert.equal(
+        await page.locator('.word-card .tag-badge', { hasText: 'Mastered' }).count(),
+        0,
+        `Level ${level} must exclude mastered cards`
+      );
+
+      const archived = masteredByLevel.find((word) => word.level === level);
+      await page.locator('#lexicon-search').fill(archived.searchMarker);
+      await page.locator('#vocab-empty').waitFor({ state: 'visible' });
+      assert.equal(
+        await page.locator('.word-card').count(),
+        0,
+        `Level ${level} search must not reveal a mastered word`
+      );
+      await page.locator('#lexicon-search').fill('');
+      await waitForCards(page, (expected) => {
+        const cards = [...document.querySelectorAll('.word-card')];
+        return cards.length > 0 && cards.every((card) =>
+          [...card.querySelectorAll('.tag-badge')].some((badge) =>
+            badge.textContent.trim() === `Level ${expected}`
+          ) && ![...card.querySelectorAll('.tag-badge')].some((badge) =>
+            badge.textContent.trim() === 'Mastered'
+          )
+        );
+      }, level);
+
+      if (level === 'C') {
+        await page.getByRole('button', { name: /load more/i }).click();
+        await waitForCards(page, () => document.querySelectorAll('.word-card').length > 60);
+        assert.ok((await cardLevels(page)).every((value) => value === 'C'));
+        assert.equal(
+          await page.locator('.word-card .tag-badge', { hasText: 'Mastered' }).count(),
+          0,
+          'Load More must retain the active Level C archive rule'
+        );
+      }
     }
 
     await page.getByRole('button', { name: 'All words', exact: true }).click();
+    await waitForCards(page, () => document.querySelectorAll('.word-card').length === 60);
+    assert.ok(await page.locator('.word-card .tag-badge', { hasText: 'Mastered' }).count() > 0);
     await page.getByRole('button', { name: 'Mastered', exact: true }).click();
     await waitForCards(page, () => {
       const cards = [...document.querySelectorAll('.word-card')];
-      return cards.length > 0 && cards.every((card) =>
+      return cards.length === 3 && cards.every((card) =>
         [...card.querySelectorAll('.tag-badge')].some((badge) => badge.textContent.trim() === 'Mastered')
       );
     });
-    assert.ok(await page.locator('.word-card .tag-badge', { hasText: 'Mastered' }).count() > 0);
+    assert.deepEqual((await cardLevels(page)).sort(), ['A', 'B', 'C']);
+    assert.equal(await page.locator('.word-card .tag-badge', { hasText: 'Mastered' }).count(), 3);
 
     await page.getByRole('button', { name: 'Mastered', exact: true }).click();
-    await page.locator('#lexicon-search').fill('mitigate');
+    assert.equal(
+      await page.getByRole('button', { name: 'Mastered', exact: true }).getAttribute('aria-pressed'),
+      'true',
+      'clicking the current page again must keep Mastered selected'
+    );
+    const masteredSearchWord = masteredByLevel.find((word) => word.level === 'B');
+    await page.locator('#lexicon-search').fill(masteredSearchWord.searchMarker);
     await waitForCards(page, () => {
       const cards = [...document.querySelectorAll('.word-card')];
-      return cards.length === 1 && cards[0].querySelector('.word-en')?.textContent.trim().toLowerCase() === 'mitigate';
+      return cards.length === 1;
     });
-    assert.equal(await page.locator('.word-en').first().textContent(), 'mitigate');
+    assert.equal(
+      (await page.locator('.word-en').first().textContent()).trim().toLowerCase(),
+      masteredSearchWord.word.trim().toLowerCase()
+    );
+    assert.equal(await page.locator('.word-card .tag-badge', { hasText: 'Level B' }).count(), 1);
     await page.locator('#lexicon-search').fill('');
+    await waitForCards(page, () => document.querySelectorAll('.word-card').length === 3);
+    await page.getByRole('button', { name: 'All words', exact: true }).click();
     await waitForCards(page, () => document.querySelectorAll('.word-card').length === 60);
     assert.equal(await page.locator('.word-card').count(), 60, 'clearing search resets to page one');
 

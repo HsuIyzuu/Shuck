@@ -57,7 +57,9 @@
       async getWords(query = {}) {
         const params = new URLSearchParams();
         if (query.level && query.level !== 'all') params.set('level', query.level);
-        if (query.mastered === true) params.set('mastered', String(query.mastered));
+        if (typeof query.mastered === 'boolean') {
+          params.set('mastered', String(query.mastered));
+        }
         if (query.q) params.set('q', query.q);
         if (query.limit) params.set('limit', String(query.limit));
         if (query.cursor) params.set('cursor', query.cursor);
@@ -118,7 +120,7 @@
     if (typeof getWords !== 'function') throw new Error('getWords is required');
     const state = {
       level: 'all',
-      mastered: false,
+      mastered: null,
       q: '',
       cursor: null,
       items: [],
@@ -220,6 +222,21 @@
     return { state, refresh, loadMore, scheduleSearch };
   }
 
+  function setVocabularyPage(state, page) {
+    if (page === 'all') {
+      state.level = 'all';
+      state.mastered = null;
+    } else if (page === 'mastered') {
+      state.level = 'all';
+      state.mastered = true;
+    } else if (['A', 'B', 'C'].includes(page)) {
+      state.level = page;
+      state.mastered = false;
+    } else {
+      throw new Error('Unknown vocabulary page');
+    }
+  }
+
   function getDraftLevel(card) {
     return card && ['A', 'B', 'C'].includes(card.level) ? card.level : 'C';
   }
@@ -282,5 +299,6 @@
     normalizeWordDetailItems,
     seedWordsIfEmpty,
     setDraftLevelValue,
+    setVocabularyPage,
   };
 });

@@ -1997,21 +1997,14 @@ async function deleteWord(id){
   }
 }
 function filterWords(filter,el){
-  if(filter==='all'){
-    wordQuery.level='all';
-    wordQuery.mastered=false;
-  } else if(filter==='mastered'){
-    wordQuery.mastered=!wordQuery.mastered;
-  } else {
-    wordQuery.level=filter;
-  }
+  VocabularyState.setVocabularyPage(wordQuery,filter);
   document.querySelectorAll('#sec-vocab [data-word-filter]').forEach(button=>{
     const value=button.dataset.wordFilter;
     const active=value==='all'
-      ? wordQuery.level==='all'&&!wordQuery.mastered
+      ? wordQuery.level==='all'&&wordQuery.mastered===null
       : value==='mastered'
-        ? wordQuery.mastered
-        : wordQuery.level===value;
+        ? wordQuery.mastered===true
+        : wordQuery.level===value&&wordQuery.mastered===false;
     button.classList.toggle('active',active);
     button.setAttribute('aria-pressed',active?'true':'false');
   });

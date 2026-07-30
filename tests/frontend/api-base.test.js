@@ -276,13 +276,31 @@ test('word query maps level mastered search limit and cursor to the API', () => 
   assert.match(stateModule, /if \(!response\.ok\) throw responseError/);
 });
 
+test('archive page maps All A B C and Mastered to mutually exclusive queries', () => {
+  const { setVocabularyPage } = require('../../public/vocabulary-state.js');
+  assert.equal(typeof setVocabularyPage, 'function');
+
+  const state = { level: 'B', mastered: true, q: 'mitigate' };
+  setVocabularyPage(state, 'all');
+  assert.deepEqual(state, { level: 'all', mastered: null, q: 'mitigate' });
+
+  for (const level of ['A', 'B', 'C']) {
+    setVocabularyPage(state, level);
+    assert.deepEqual(state, { level, mastered: false, q: 'mitigate' });
+  }
+
+  setVocabularyPage(state, 'mastered');
+  assert.deepEqual(state, { level: 'all', mastered: true, q: 'mitigate' });
+  assert.throws(() => setVocabularyPage(state, 'unknown'), /Unknown vocabulary page/);
+});
+
 test('word query starts at sixty items and filter changes reset pagination', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
   const stateModule = fs.readFileSync(path.join(__dirname, '../../public/vocabulary-state.js'), 'utf8');
 
-  assert.match(stateModule, /level: 'all',[\s\S]*mastered: false,[\s\S]*limit: 60/);
+  assert.match(stateModule, /level: 'all',[\s\S]*mastered: null,[\s\S]*limit: 60/);
   assert.match(html, /const wordQuery=vocabularyController\.state/);
-  assert.match(html, /function filterWords\(filter,el\)\{[\s\S]*refreshWords\(\{reset:true\}\);[\s\S]*\}/);
+  assert.match(html, /function filterWords\(filter,el\)\{[\s\S]*VocabularyState\.setVocabularyPage\(wordQuery,filter\);[\s\S]*refreshWords\(\{reset:true\}\);[\s\S]*\}/);
   assert.match(stateModule, /getWords\(queryFor\(reset \? null : previousCursor\)\)/);
 });
 
@@ -310,7 +328,7 @@ test('load more appends items and null pagination hides and disables its control
   assert.match(html, /id="lexicon-error"[\s\S]*onclick="retryWords\(\)"/);
 });
 
-test('executable word API maps the exact query and rejects failed or malformed responses', async () => {
+test('executable word query maps the exact query and rejects failed or malformed responses', async () => {
   const { createWordsApi } = require('../../public/vocabulary-state.js');
   const requests = [];
   const api = createWordsApi({
@@ -330,6 +348,11 @@ test('executable word API maps the exact query and rejects failed or malformed r
   assert.equal(
     requests[0].url,
     '/api/words?level=A&mastered=true&q=climate+change&limit=60&cursor=next+page'
+  );
+  await api.getWords({ level: 'B', mastered: false, q: 'mitigate', limit: 60 });
+  assert.equal(
+    requests[1].url,
+    '/api/words?level=B&mastered=false&q=mitigate&limit=60'
   );
 
   const failed = createWordsApi({
@@ -351,6 +374,46 @@ test('executable word API maps the exact query and rejects failed or malformed r
   await assert.rejects(() => malformed.addWord({ word: 'alpha' }), /response/i);
   await assert.rejects(() => malformed.updateWord(1, { level: 'A' }), /response/i);
   await assert.rejects(() => malformed.deleteWord(1), /response/i);
+});
+
+test('archive pagination and search preserve the active page query', async () => {
+  const {
+    createVocabularyController,
+    setVocabularyPage,
+  } = require('../../public/vocabulary-state.js');
+  assert.equal(typeof setVocabularyPage, 'function');
+  const calls = [];
+  const timers = [];
+  const controller = createVocabularyController({
+    getWords: async (query) => {
+      calls.push({ ...query });
+      return {
+        items: [{ id: calls.length, word: `word-${calls.length}` }],
+        next_cursor: calls.length < 2 ? 'next-page' : null,
+      };
+    },
+    setTimer: (callback) => {
+      timers.push(callback);
+      return timers.length;
+    },
+  });
+
+  setVocabularyPage(controller.state, 'A');
+  await controller.refresh({ reset: true });
+  await controller.loadMore();
+  controller.scheduleSearch('  mitigate  ');
+  await timers[0]();
+
+  assert.deepEqual(
+    calls.map(({ level, mastered, q, cursor }) => ({ level, mastered, q, cursor })),
+    [
+      { level: 'A', mastered: false, q: '', cursor: null },
+      { level: 'A', mastered: false, q: '', cursor: 'next-page' },
+      { level: 'A', mastered: false, q: 'mitigate', cursor: null },
+    ]
+  );
+  assert.deepEqual(controller.state.items.map(({ word }) => word), ['word-3']);
+  assert.equal(controller.state.cursor, null);
 });
 
 test('executable pagination preserves state on failure and recovers controls for retry', async () => {
