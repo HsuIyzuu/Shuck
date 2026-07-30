@@ -221,6 +221,79 @@
     return { enqueue };
   }
 
+  function editableText(value) {
+    return String(value || '').trim();
+  }
+
+  function editableListText(value) {
+    return normalizeWordDetailItems(value).join('\n');
+  }
+
+  function createWordEditDraft(word = {}) {
+    const tags = normalizedWordTags(word);
+    return {
+      id: word.id,
+      word: editableText(word.word),
+      part_of_speech: editableText(word.part_of_speech || word.pos),
+      level: ['A', 'B', 'C'].includes(word.level) ? word.level : 'C',
+      mastered: tags.includes('mastered'),
+      preservedTags: tags.filter((tag) => tag !== 'mastered'),
+      chinese_meaning: editableText(word.chinese_meaning || word.hint),
+      english_definition: editableText(word.english_definition || word.def),
+      example_sentence: editableText(word.example_sentence || word.ex),
+      register: editableText(word.register),
+      sentence_pattern: editableListText(word.sentence_pattern),
+      collocations: editableListText(word.collocations),
+      synonyms: editableListText(word.synonyms),
+      notes: editableText(word.notes),
+    };
+  }
+
+  function parseEditableList(value) {
+    return String(value || '')
+      .split('\n')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  function buildWordEditPayload(draft = {}) {
+    const word = editableText(draft.word);
+    if (!word) throw new Error('Word is required');
+    const level = editableText(draft.level).toUpperCase();
+    if (!['A', 'B', 'C'].includes(level)) {
+      throw new Error('Level must be A, B, or C');
+    }
+    const preservedTags = Array.isArray(draft.preservedTags)
+      ? draft.preservedTags.filter((tag) => typeof tag === 'string' && tag !== 'mastered')
+      : [];
+    return {
+      word,
+      part_of_speech: editableText(draft.part_of_speech),
+      level,
+      tags: draft.mastered ? [...preservedTags, 'mastered'] : preservedTags,
+      chinese_meaning: editableText(draft.chinese_meaning),
+      english_definition: editableText(draft.english_definition),
+      example_sentence: editableText(draft.example_sentence),
+      register: editableText(draft.register),
+      sentence_pattern: parseEditableList(draft.sentence_pattern),
+      collocations: parseEditableList(draft.collocations),
+      synonyms: parseEditableList(draft.synonyms),
+      notes: editableText(draft.notes),
+    };
+  }
+
+  function getDialogFocusTargetIndex({
+    key,
+    shiftKey,
+    currentIndex,
+    count,
+  } = {}) {
+    if (key !== 'Tab' || !Number.isInteger(count) || count < 1) return null;
+    if (shiftKey && currentIndex === 0) return count - 1;
+    if (!shiftKey && currentIndex === count - 1) return 0;
+    return null;
+  }
+
   function createVocabularyController({
     getWords,
     onChange = () => {},
@@ -448,9 +521,12 @@
   }
 
   return {
+    buildWordEditPayload,
     createVocabularyController,
+    createWordEditDraft,
     createWordMutationQueue,
     createWordsApi,
+    getDialogFocusTargetIndex,
     getDraftLevel,
     getVocabularyVisibility,
     normalizeWordDetailItems,

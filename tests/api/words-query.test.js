@@ -144,6 +144,72 @@ test('level-only word updates preserve unrelated legacy columns and read-only so
   }
 });
 
+test('word editor updates explicit blanks while preserving fields omitted from its payload', async () => {
+  const { baseUrl, close, dbPath } = await createTestServer();
+
+  try {
+    const created = await createWord(baseUrl, {
+      word: 'Editable',
+      level: 'B',
+      part_of_speech: 'adjective',
+      chinese_meaning: '可编辑的',
+      english_definition: 'Able to be edited.',
+      example_sentence: 'This record is editable.',
+      register: 'neutral',
+      sentence_pattern: ['be editable'],
+      collocations: ['editable field'],
+      synonyms: ['changeable'],
+      notes: 'learner note',
+      topic: 'technology',
+      ielts_usage: 'Useful in writing.',
+      learning_action: 'Write one sentence.',
+      source: 'workbook',
+    });
+    const id = created.body.data.id;
+    const db = new Database(dbPath);
+    db.prepare('UPDATE words SET source_key = ? WHERE id = ?').run('imported:editable', id);
+    db.close();
+
+    const updated = await requestJson(baseUrl, `/api/words/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        word: 'Editable',
+        part_of_speech: '',
+        level: 'C',
+        tags: ['mastered'],
+        chinese_meaning: '',
+        english_definition: '',
+        example_sentence: '',
+        register: '',
+        sentence_pattern: [],
+        collocations: [],
+        synonyms: [],
+        notes: '',
+      }),
+    });
+
+    assert.equal(updated.response.status, 200);
+    assert.equal(updated.body.data.level, 'C');
+    assert.equal(updated.body.data.part_of_speech, '');
+    assert.equal(updated.body.data.chinese_meaning, '');
+    assert.equal(updated.body.data.english_definition, '');
+    assert.equal(updated.body.data.example_sentence, '');
+    assert.equal(updated.body.data.register, '');
+    assert.deepEqual(updated.body.data.sentence_pattern, []);
+    assert.deepEqual(updated.body.data.collocations, []);
+    assert.deepEqual(updated.body.data.synonyms, []);
+    assert.equal(updated.body.data.notes, '');
+    assert.deepEqual(updated.body.data.tags, ['mastered']);
+    assert.equal(updated.body.data.topic, 'technology');
+    assert.equal(updated.body.data.ielts_usage, 'Useful in writing.');
+    assert.equal(updated.body.data.learning_action, 'Write one sentence.');
+    assert.equal(updated.body.data.source, 'workbook');
+    assert.equal(updated.body.data.source_key, 'imported:editable');
+  } finally {
+    await close();
+  }
+});
+
 test('draft generation and confirmation preserve explicit level and default omitted level to C', async () => {
   const { baseUrl, close } = await createTestServer({
     lookupPronunciation: async () => ({ phonetics: [] }),

@@ -125,6 +125,27 @@ select { border-radius: 20px; cursor: pointer; }
 .word-def  { font-size: 14px; color: var(--ink); line-height: 1.6; margin-bottom: 8px; }
 .word-ex   { font-size: 13px; color: var(--muted); font-style: italic; line-height: 1.5; border-left: 3px solid var(--accent); padding-left: 10px; }
 .word-detail-stack { display:grid; gap: 10px; margin-top: 10px; }
+.word-edit-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-size: 15px;
+  transition: color .15s, border-color .15s, background-color .15s, transform .15s;
+}
+.word-edit-btn:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+.word-edit-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wback .word-detail-stack { padding-right: 38px; }
 .flip-hint { font-size: 10px; color: var(--border); }
 .word-actions { display: flex; gap: 5px; align-items: center; flex-shrink: 0; }
 .word-footer-row { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:auto; padding-top: 14px; padding-bottom: 2px; }
@@ -382,6 +403,34 @@ select { border-radius: 20px; cursor: pointer; }
 .word-delete-btn { color: var(--border); }
 .word-delete-btn:hover { color: var(--accent); }
 .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 1.4rem; }
+.word-edit-overlay { padding: 18px; overflow-y: auto; }
+.word-edit-dialog {
+  width: min(860px, 96vw);
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.98), rgba(250,247,239,.98));
+  border: 1px solid var(--border);
+  box-shadow: 0 26px 70px rgba(26,24,20,.18);
+}
+.word-edit-heading { display:flex; justify-content:space-between; gap:20px; align-items:flex-start; margin-bottom: 1.2rem; }
+.word-edit-kicker { font-size:10px; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); font-weight:600; margin-bottom:5px; }
+.word-edit-title { margin-bottom:0; }
+.word-edit-close { margin-top:-4px; }
+.word-edit-grid { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 16px; }
+.word-edit-field { margin-bottom:0; }
+.word-edit-field-full { grid-column:1 / -1; }
+.word-edit-field textarea { min-height:88px; }
+.word-edit-field-long textarea { min-height:112px; }
+.word-edit-status { min-height: 20px; margin-top: 10px; font-size:12px; color:var(--muted); }
+.word-edit-status.is-error { color:var(--accent); }
+.word-edit-saved {
+  font-size: 12px;
+  color: var(--accent2);
+  opacity: 0;
+  transition: opacity .2s;
+}
+.word-edit-saved.is-visible { opacity: 1; }
 
 /* listening */
 .listen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -779,6 +828,76 @@ select { border-radius: 20px; cursor: pointer; }
   </div>
 </div>
 
+<div class="modal-overlay word-edit-overlay" id="word-edit-modal" aria-hidden="true" onkeydown="handleWordEditKeydown(event)" onclick="handleWordEditOverlayClick(event)">
+  <div class="modal word-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="word-edit-title">
+    <form id="word-edit-form" onsubmit="saveWordEdit(event)">
+      <div class="word-edit-heading">
+        <div>
+          <div class="word-edit-kicker">Lexicon editor</div>
+          <div class="modal-title word-edit-title" id="word-edit-title">Edit word details</div>
+        </div>
+        <button type="button" class="speak-btn word-edit-close" onclick="closeWordEditor()" aria-label="Close word editor" title="Close">✕</button>
+      </div>
+      <div class="word-edit-grid">
+        <div class="form-row word-edit-field">
+          <label class="form-label" for="edit-word">Word</label>
+          <input type="text" id="edit-word" autocomplete="off" required>
+        </div>
+        <div class="form-row word-edit-field">
+          <label class="form-label" for="edit-part-of-speech">Part of Speech</label>
+          <input type="text" id="edit-part-of-speech" placeholder="e.g. verb, noun">
+        </div>
+        <div class="form-row word-edit-field word-edit-field-full">
+          <label class="form-label">Level and status</label>
+          <div class="tag-picker" id="edit-level-controls">
+            <button type="button" class="tag-pick-btn" data-edit-level="A" style="--tag-color:var(--level-a)" onclick="selectWordEditLevel('A',this)"><span class="tag-swatch" aria-hidden="true"></span>A</button>
+            <button type="button" class="tag-pick-btn" data-edit-level="B" style="--tag-color:var(--level-b)" onclick="selectWordEditLevel('B',this)"><span class="tag-swatch" aria-hidden="true"></span>B</button>
+            <button type="button" class="tag-pick-btn" data-edit-level="C" style="--tag-color:var(--level-c)" onclick="selectWordEditLevel('C',this)"><span class="tag-swatch" aria-hidden="true"></span>C</button>
+            <button type="button" class="tag-pick-btn" id="edit-mastered" style="--tag-color:var(--tag-mastered)" onclick="toggleWordEditMastered(this)"><span class="tag-swatch" aria-hidden="true"></span>Mastered</button>
+          </div>
+        </div>
+        <div class="form-row word-edit-field">
+          <label class="form-label" for="edit-chinese-meaning">Chinese Meaning</label>
+          <textarea id="edit-chinese-meaning"></textarea>
+        </div>
+        <div class="form-row word-edit-field">
+          <label class="form-label" for="edit-english-definition">English Definition</label>
+          <textarea id="edit-english-definition"></textarea>
+        </div>
+        <div class="form-row word-edit-field word-edit-field-full word-edit-field-long">
+          <label class="form-label" for="edit-example-sentence">IELTS Example</label>
+          <textarea id="edit-example-sentence"></textarea>
+        </div>
+        <div class="form-row word-edit-field">
+          <label class="form-label" for="edit-register">Register</label>
+          <input type="text" id="edit-register" placeholder="e.g. formal, academic">
+        </div>
+        <div class="form-row word-edit-field">
+          <label class="form-label" for="edit-sentence-pattern">Sentence Patterns</label>
+          <textarea id="edit-sentence-pattern" placeholder="One pattern per line"></textarea>
+        </div>
+        <div class="form-row word-edit-field">
+          <label class="form-label" for="edit-collocations">Collocations</label>
+          <textarea id="edit-collocations" placeholder="One collocation per line"></textarea>
+        </div>
+        <div class="form-row word-edit-field">
+          <label class="form-label" for="edit-synonyms">Synonyms</label>
+          <textarea id="edit-synonyms" placeholder="One synonym per line"></textarea>
+        </div>
+        <div class="form-row word-edit-field word-edit-field-full word-edit-field-long">
+          <label class="form-label" for="edit-notes">Notes</label>
+          <textarea id="edit-notes"></textarea>
+        </div>
+      </div>
+      <div class="word-edit-status" id="word-edit-status" role="alert" aria-live="polite"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeWordEditor()">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="word-edit-save">Save changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- NAV -->
 <nav>
   <div class="logo">Sh<span>uck</span></div>
@@ -1007,6 +1126,7 @@ select { border-radius: 20px; cursor: pointer; }
             <div class="lexicon-results-label">Browse Surface</div>
             <div class="lexicon-results-copy" id="lexicon-results-copy">Showing the full confirmed shelf.</div>
           </div>
+          <div class="word-edit-saved" id="word-edit-saved" role="status" aria-live="polite">Saved to D1</div>
         </div>
         <div class="word-grid" id="word-grid"></div>
         <div class="status-banner is-error" id="lexicon-error" role="alert" hidden style="margin-top:1rem">
@@ -1389,6 +1509,11 @@ let draftGroupQueue=[];
 let draftGroupProgress={ current:0, total:0 };
 let selectedDraftIds=[];
 let duplicateSummaryExpanded=false;
+let activeWordEditWord=null;
+let activeWordEditDraft=null;
+let wordEditTrigger=null;
+let wordEditSaving=false;
+let wordEditSavedTimer=null;
 
 function splitList(value){
   return String(value||'').split(',').map(v=>v.trim()).filter(Boolean);
@@ -1874,6 +1999,7 @@ function renderWordCard(w){
         </div>
       </div>
       <div class="wback">
+        <button type="button" class="word-edit-btn" onclick="event.stopPropagation();openWordEditor(${w.id},event)" aria-label="Edit ${wordLabel}" title="Edit word details">✎</button>
         <div class="word-detail-stack">
           ${renderWordDetail('Part of Speech',w.part_of_speech||w.pos)}
           ${renderWordDetail('Core Meaning',w.chinese_meaning||w.hint)}
@@ -1959,6 +2085,164 @@ function showVocabularyError(error){
 
 function enqueueWordMutation(previousWord,optimisticWord,payload){
   return wordMutationQueue.enqueue({previousWord,optimisticWord,payload});
+}
+
+function setWordEditField(id,value){
+  document.getElementById(id).value=value||'';
+}
+
+function updateWordEditControls(){
+  document.querySelectorAll('#edit-level-controls [data-edit-level]').forEach((button)=>{
+    const selected=button.dataset.editLevel===activeWordEditDraft?.level;
+    button.classList.toggle('sel',selected);
+    button.setAttribute('aria-pressed',selected?'true':'false');
+    button.setAttribute('aria-label',`Level ${button.dataset.editLevel}, ${selected?'selected':'not selected'}`);
+  });
+  const mastered=document.getElementById('edit-mastered');
+  const selected=Boolean(activeWordEditDraft?.mastered);
+  mastered.classList.toggle('sel',selected);
+  mastered.setAttribute('aria-pressed',selected?'true':'false');
+  mastered.setAttribute('aria-label',`Mastered, ${selected?'selected':'not selected'}`);
+}
+
+function openWordEditor(id,event){
+  const word=wordQuery.items.find((item)=>Number(item.id)===Number(id));
+  if(!word) return;
+  activeWordEditWord=word;
+  activeWordEditDraft=VocabularyState.createWordEditDraft(word);
+  wordEditTrigger=event?.currentTarget||document.querySelector(`#wc-${id} .word-edit-btn`);
+  setWordEditField('edit-word',activeWordEditDraft.word);
+  setWordEditField('edit-part-of-speech',activeWordEditDraft.part_of_speech);
+  setWordEditField('edit-chinese-meaning',activeWordEditDraft.chinese_meaning);
+  setWordEditField('edit-english-definition',activeWordEditDraft.english_definition);
+  setWordEditField('edit-example-sentence',activeWordEditDraft.example_sentence);
+  setWordEditField('edit-register',activeWordEditDraft.register);
+  setWordEditField('edit-sentence-pattern',activeWordEditDraft.sentence_pattern);
+  setWordEditField('edit-collocations',activeWordEditDraft.collocations);
+  setWordEditField('edit-synonyms',activeWordEditDraft.synonyms);
+  setWordEditField('edit-notes',activeWordEditDraft.notes);
+  updateWordEditControls();
+  const status=document.getElementById('word-edit-status');
+  status.textContent='';
+  status.classList.remove('is-error');
+  const modal=document.getElementById('word-edit-modal');
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden','false');
+  document.getElementById('edit-word').focus();
+}
+
+function closeWordEditor(){
+  if(wordEditSaving) return;
+  const modal=document.getElementById('word-edit-modal');
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden','true');
+  const fallback=document.querySelector('#sec-vocab [data-word-filter].active');
+  if(wordEditTrigger?.isConnected) wordEditTrigger.focus();
+  else fallback?.focus();
+  activeWordEditWord=null;
+  activeWordEditDraft=null;
+  wordEditTrigger=null;
+}
+
+function handleWordEditOverlayClick(event){
+  if(event.target===event.currentTarget) closeWordEditor();
+}
+
+function selectWordEditLevel(level){
+  if(!activeWordEditDraft || !LEVEL_CFG[level]) return;
+  activeWordEditDraft.level=level;
+  updateWordEditControls();
+}
+
+function toggleWordEditMastered(){
+  if(!activeWordEditDraft) return;
+  activeWordEditDraft.mastered=!activeWordEditDraft.mastered;
+  updateWordEditControls();
+}
+
+function wordEditFocusableElements(){
+  return [...document.querySelectorAll(
+    '#word-edit-modal button:not([disabled]), #word-edit-modal input:not([disabled]), #word-edit-modal textarea:not([disabled])'
+  )].filter((element)=>element.offsetParent!==null);
+}
+
+function handleWordEditKeydown(event){
+  if(event.key==='Escape'){
+    event.preventDefault();
+    closeWordEditor();
+    return;
+  }
+  if(event.key!=='Tab') return;
+  const focusable=wordEditFocusableElements();
+  const currentIndex=focusable.indexOf(document.activeElement);
+  const targetIndex=VocabularyState.getDialogFocusTargetIndex({
+    key:event.key,
+    shiftKey:event.shiftKey,
+    currentIndex,
+    count:focusable.length,
+  });
+  if(targetIndex!==null){
+    event.preventDefault();
+    focusable[targetIndex]?.focus();
+  }else if(currentIndex===-1&&focusable.length){
+    event.preventDefault();
+    focusable[0].focus();
+  }
+}
+
+function readWordEditDraft(){
+  return {
+    ...activeWordEditDraft,
+    word:document.getElementById('edit-word').value,
+    part_of_speech:document.getElementById('edit-part-of-speech').value,
+    chinese_meaning:document.getElementById('edit-chinese-meaning').value,
+    english_definition:document.getElementById('edit-english-definition').value,
+    example_sentence:document.getElementById('edit-example-sentence').value,
+    register:document.getElementById('edit-register').value,
+    sentence_pattern:document.getElementById('edit-sentence-pattern').value,
+    collocations:document.getElementById('edit-collocations').value,
+    synonyms:document.getElementById('edit-synonyms').value,
+    notes:document.getElementById('edit-notes').value,
+  };
+}
+
+function showWordEditSaved(){
+  const saved=document.getElementById('word-edit-saved');
+  saved.classList.add('is-visible');
+  if(wordEditSavedTimer) clearTimeout(wordEditSavedTimer);
+  wordEditSavedTimer=setTimeout(()=>saved.classList.remove('is-visible'),1800);
+}
+
+async function saveWordEdit(event){
+  event.preventDefault();
+  if(!activeWordEditWord||wordEditSaving) return;
+  const status=document.getElementById('word-edit-status');
+  let payload;
+  try{
+    payload=VocabularyState.buildWordEditPayload(readWordEditDraft());
+  }catch(error){
+    status.textContent=error.message;
+    status.classList.add('is-error');
+    return;
+  }
+  wordEditSaving=true;
+  status.textContent='Saving…';
+  status.classList.remove('is-error');
+  const saveButton=document.getElementById('word-edit-save');
+  saveButton.disabled=true;
+  saveButton.textContent='Saving…';
+  const optimisticWord={...activeWordEditWord,...payload};
+  const saved=await enqueueWordMutation(activeWordEditWord,optimisticWord,payload);
+  wordEditSaving=false;
+  saveButton.disabled=false;
+  saveButton.textContent='Save changes';
+  if(!saved){
+    status.textContent='Could not save changes. Please try again.';
+    status.classList.add('is-error');
+    return;
+  }
+  closeWordEditor();
+  showWordEditSaved();
 }
 
 function handleWordCardKeydown(event, id){

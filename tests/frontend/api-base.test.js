@@ -649,6 +649,131 @@ test('executable word mutation queue prevents older results from replacing newer
   assert.deepEqual(applied.at(-1), { ...original, tags: ['mastered'] });
 });
 
+test('executable word editor maps exactly the confirmed fields and normalizes blank values', () => {
+  const {
+    buildWordEditPayload,
+    createWordEditDraft,
+  } = require('../../public/vocabulary-state.js');
+  const draft = createWordEditDraft({
+    id: 9,
+    word: ' Mitigate ',
+    part_of_speech: ' verb ',
+    level: 'A',
+    tags: ['writing', 'mastered'],
+    chinese_meaning: ' 减轻 ',
+    english_definition: ' Make less severe. ',
+    example_sentence: ' An example. ',
+    register: ' academic ',
+    sentence_pattern: [' mitigate + noun '],
+    collocations: [' mitigate risk '],
+    synonyms: [' reduce '],
+    notes: ' ',
+    topic: 'must stay omitted',
+    ielts_usage: 'must stay omitted',
+    learning_action: 'must stay omitted',
+    source: 'must stay omitted',
+    source_key: 'must stay omitted',
+    pronunciation: { phonetic_text: 'must stay omitted' },
+  });
+  draft.sentence_pattern = 'mitigate + noun\n\nmitigate the impact of';
+  draft.collocations = '';
+  draft.synonyms = 'reduce\n lessen ';
+
+  const payload = buildWordEditPayload(draft);
+  assert.deepEqual(payload, {
+    word: 'Mitigate',
+    part_of_speech: 'verb',
+    level: 'A',
+    tags: ['writing', 'mastered'],
+    chinese_meaning: '减轻',
+    english_definition: 'Make less severe.',
+    example_sentence: 'An example.',
+    register: 'academic',
+    sentence_pattern: ['mitigate + noun', 'mitigate the impact of'],
+    collocations: [],
+    synonyms: ['reduce', 'lessen'],
+    notes: '',
+  });
+  for (const omitted of [
+    'topic',
+    'ielts_usage',
+    'learning_action',
+    'source',
+    'source_key',
+    'pronunciation',
+  ]) {
+    assert.equal(Object.prototype.hasOwnProperty.call(payload, omitted), false);
+  }
+  assert.throws(
+    () => buildWordEditPayload({ ...draft, word: ' ' }),
+    /word is required/i
+  );
+  assert.throws(
+    () => buildWordEditPayload({ ...draft, level: 'D' }),
+    /level must be A, B, or C/i
+  );
+});
+
+test('word editor dialog exposes only confirmed fields and traps keyboard focus', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const dialog = html.match(/<div class="modal-overlay word-edit-overlay" id="word-edit-modal"([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/);
+  assert.ok(dialog, 'expected dedicated word editor dialog');
+  assert.match(dialog[0], /role="dialog"/);
+  for (const id of [
+    'edit-word',
+    'edit-part-of-speech',
+    'edit-level-controls',
+    'edit-mastered',
+    'edit-chinese-meaning',
+    'edit-english-definition',
+    'edit-example-sentence',
+    'edit-register',
+    'edit-sentence-pattern',
+    'edit-collocations',
+    'edit-synonyms',
+    'edit-notes',
+  ]) {
+    assert.match(dialog[0], new RegExp(`id="${id}"`));
+  }
+  assert.doesNotMatch(dialog[0], /edit-(?:topic|ielts-usage|learning-action|source|pronunciation)/);
+  assert.match(html, /class="word-edit-btn"[\s\S]*openWordEditor\(\$\{w\.id\},event\)/);
+  assert.match(html, /function handleWordEditKeydown\(event\)\{[\s\S]*event\.key==='Escape'[\s\S]*VocabularyState\.getDialogFocusTargetIndex/);
+  assert.match(html, /wordEditTrigger\?\.isConnected\) wordEditTrigger\.focus\(\)/);
+  const save = html.match(/async function saveWordEdit\(event\)\{([\s\S]*?)\n\}/);
+  assert.ok(save);
+  assert.match(save[1], /buildWordEditPayload/);
+  assert.match(save[1], /enqueueWordMutation/);
+  assert.doesNotMatch(save[1], /refreshWords/);
+});
+
+test('executable dialog focus helper wraps Tab and Shift Tab at the boundaries', () => {
+  const { getDialogFocusTargetIndex } = require('../../public/vocabulary-state.js');
+  assert.equal(getDialogFocusTargetIndex({
+    key: 'Tab',
+    shiftKey: true,
+    currentIndex: 0,
+    count: 4,
+  }), 3);
+  assert.equal(getDialogFocusTargetIndex({
+    key: 'Tab',
+    shiftKey: false,
+    currentIndex: 3,
+    count: 4,
+  }), 0);
+  assert.equal(getDialogFocusTargetIndex({
+    key: 'Tab',
+    shiftKey: false,
+    currentIndex: 1,
+    count: 4,
+  }), null);
+  assert.equal(getDialogFocusTargetIndex({
+    key: 'Escape',
+    shiftKey: false,
+    currentIndex: 3,
+    count: 4,
+  }), null);
+});
+
 test('executable vocabulary visibility prioritizes retry error over normal empty state', () => {
   const { getVocabularyVisibility } = require('../../public/vocabulary-state.js');
 
