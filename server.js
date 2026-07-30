@@ -18,6 +18,11 @@ const {
   normalizeVocabularyQuery,
   queryFingerprint,
 } = require('./lib/vocabulary-cursor');
+const {
+  VOCABULARY_LIST_FIELDS,
+  normalizeStringArray,
+  validateExplicitStringArrays,
+} = require('./lib/vocabulary-list-fields');
 
 const PORT = 3000;
 const DEFAULT_DB_PATH = path.join(__dirname, 'shuck.db');
@@ -104,7 +109,7 @@ function ensureColumns(db, tableName, columns) {
 
 function serializeWord(row) {
   const { cursor_normalized_word: _cursorNormalizedWord, ...serializedRow } = row;
-  const tags = Array.isArray(row.tags) ? row.tags : safeJsonParse(row.tags, []);
+  const tags = normalizeStringArray(row.tags);
   const pronunciation =
     row.audio_url || row.phonetic_text || row.pronunciation_audio_url || row.pronunciation_phonetic_text
       ? {
@@ -127,13 +132,13 @@ function serializeWord(row) {
     chinese_meaning: row.chinese_meaning || row.hint || '',
     english_definition: row.english_definition || row.def || '',
     example_sentence: row.example_sentence || row.ex || '',
-    collocations: safeJsonParse(row.collocations, []),
-    synonyms: safeJsonParse(row.synonyms, []),
+    collocations: normalizeStringArray(row.collocations),
+    synonyms: normalizeStringArray(row.synonyms),
     notes: row.notes || '',
     source: row.source || '',
     level: serializeLevel(row.level),
     topic: row.topic || '',
-    sentence_pattern: safeJsonParse(row.sentence_pattern, []),
+    sentence_pattern: normalizeStringArray(row.sentence_pattern),
     learning_action: row.learning_action || '',
     source_key: row.source_key || null,
     pronunciation,
@@ -164,8 +169,10 @@ function serializeDraft(row) {
     word: row.word,
     context: row.context || '',
     ...payload,
-    collocations: safeJsonParse(JSON.stringify(payload.collocations || []), []),
-    synonyms: safeJsonParse(JSON.stringify(payload.synonyms || []), []),
+    collocations: normalizeStringArray(payload.collocations),
+    synonyms: normalizeStringArray(payload.synonyms),
+    tags: normalizeStringArray(payload.tags),
+    sentence_pattern: normalizeStringArray(payload.sentence_pattern),
     status: row.status,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -188,11 +195,12 @@ function normalizeDraftCard(input = {}, fallback = {}) {
     }),
   };
 
+  for (const field of VOCABULARY_LIST_FIELDS) {
+    payload[field] = normalizeStringArray(payload[field]);
+  }
+
   return {
     ...payload,
-    collocations: Array.isArray(payload.collocations) ? payload.collocations : [],
-    synonyms: Array.isArray(payload.synonyms) ? payload.synonyms : [],
-    tags: Array.isArray(payload.tags) ? payload.tags : [],
     level: normalizeLevelForWrite(payload.level, 'C'),
   };
 }
@@ -592,6 +600,10 @@ function buildWordInsertPayload(existing, overrides = {}) {
     context: currentPayload.context || existing.context || '',
   };
 
+  for (const field of VOCABULARY_LIST_FIELDS) {
+    nextPayload[field] = normalizeStringArray(nextPayload[field]);
+  }
+
   return nextPayload;
 }
 
@@ -610,21 +622,21 @@ function insertConfirmedWord(db, payload, tags, pronunciationId = null) {
     payload.chinese_meaning || '',
     payload.english_definition || '',
     payload.example_sentence || '',
-    JSON.stringify(Array.isArray(tags) ? tags : []),
+    JSON.stringify(normalizeStringArray(tags)),
     payload.part_of_speech || '',
     payload.ielts_usage || '',
     payload.register || '',
     payload.chinese_meaning || '',
     payload.english_definition || '',
     payload.example_sentence || '',
-    JSON.stringify(Array.isArray(payload.collocations) ? payload.collocations : []),
-    JSON.stringify(Array.isArray(payload.synonyms) ? payload.synonyms : []),
+    JSON.stringify(normalizeStringArray(payload.collocations)),
+    JSON.stringify(normalizeStringArray(payload.synonyms)),
     payload.notes || '',
     payload.source || payload.context || '',
     pronunciationId,
     payload.level,
     payload.topic || '',
-    JSON.stringify(Array.isArray(payload.sentence_pattern) ? payload.sentence_pattern : []),
+    JSON.stringify(normalizeStringArray(payload.sentence_pattern)),
     payload.learning_action || ''
   );
 
@@ -854,6 +866,13 @@ function createApp(options = {}) {
       if (levelInputs.some((level) => normalizeLevelForWrite(level, 'C') === null)) {
         return err(res, 'level must be A, B, or C');
       }
+      const draftInputs = mode === 'smart_paste'
+        ? smartPastePayloads.flatMap((payload) => payload.entries)
+        : [manual_entry];
+      for (const draftInput of draftInputs) {
+        const listFields = validateExplicitStringArrays(draftInput);
+        if (listFields.error) return err(res, listFields.error);
+      }
 
       const groups = [];
 
@@ -918,6 +937,8 @@ function createApp(options = {}) {
   app.put('/api/vocab/drafts/:id', (req, res) => {
     const existing = db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(req.params.id);
     if (!existing) return err(res, 'Draft not found', 404);
+    const listFields = validateExplicitStringArrays(req.body);
+    if (listFields.error) return err(res, listFields.error);
     const level = req.body.level === undefined
       ? undefined
       : normalizeLevelForWrite(req.body.level);
@@ -930,13 +951,11 @@ function createApp(options = {}) {
       ...currentPayload,
       ...pickDraftFields(req.body),
       ...(level === undefined ? {} : { level }),
-      collocations: req.body.collocations !== undefined
-        ? req.body.collocations
-        : (currentPayload.collocations || []),
-      synonyms: req.body.synonyms !== undefined
-        ? req.body.synonyms
-        : (currentPayload.synonyms || []),
+      ...listFields.normalized,
     };
+    for (const field of VOCABULARY_LIST_FIELDS) {
+      nextPayload[field] = normalizeStringArray(nextPayload[field]);
+    }
 
     db.prepare(
       `UPDATE vocab_drafts
@@ -961,6 +980,8 @@ function createApp(options = {}) {
   app.post('/api/vocab/drafts/:id/confirm', (req, res) => {
     const existing = db.prepare('SELECT * FROM vocab_drafts WHERE id = ?').get(req.params.id);
     if (!existing) return err(res, 'Draft not found', 404);
+    const listFields = validateExplicitStringArrays(req.body);
+    if (listFields.error) return err(res, listFields.error);
 
     const nextPayload = buildWordInsertPayload(existing, req.body);
     const level = normalizeLevelForWrite(nextPayload.level, 'C');
@@ -978,6 +999,8 @@ function createApp(options = {}) {
   });
 
   app.post('/api/vocab/drafts/confirm', async (req, res) => {
+    const listFields = validateExplicitStringArrays(req.body);
+    if (listFields.error) return err(res, listFields.error);
     const draftIds = Array.isArray(req.body?.draft_ids) ? req.body.draft_ids : [];
     if (!draftIds.length) return err(res, 'draft_ids is required');
 
@@ -1199,6 +1222,8 @@ function createApp(options = {}) {
       learning_action,
     } = req.body;
     if (!word) return err(res, 'word is required');
+    const listFields = validateExplicitStringArrays(req.body);
+    if (listFields.error) return err(res, listFields.error);
     const level = normalizeLevelForWrite(req.body.level, 'C');
     if (level === null) return err(res, 'level must be A, B, or C');
     const normalizedPos = part_of_speech ?? pos ?? '';
@@ -1218,20 +1243,20 @@ function createApp(options = {}) {
       normalizedHint,
       normalizedDefinition,
       normalizedExample,
-      JSON.stringify(Array.isArray(tags) ? tags : []),
+      JSON.stringify(listFields.normalized.tags || []),
       normalizedPos,
       ielts_usage || '',
       register || '',
       normalizedHint,
       normalizedDefinition,
       normalizedExample,
-      JSON.stringify(Array.isArray(collocations) ? collocations : []),
-      JSON.stringify(Array.isArray(synonyms) ? synonyms : []),
+      JSON.stringify(listFields.normalized.collocations || []),
+      JSON.stringify(listFields.normalized.synonyms || []),
       notes || '',
       source || '',
       level,
       topic || '',
-      JSON.stringify(Array.isArray(sentence_pattern) ? sentence_pattern : []),
+      JSON.stringify(listFields.normalized.sentence_pattern || []),
       learning_action || ''
     );
     const row = db.prepare('SELECT * FROM words WHERE id = ?').get(info.lastInsertRowid);
@@ -1243,6 +1268,8 @@ function createApp(options = {}) {
     const { id } = req.params;
     const existing = db.prepare('SELECT * FROM words WHERE id = ?').get(id);
     if (!existing) return err(res, 'Word not found', 404);
+    const listFields = validateExplicitStringArrays(req.body);
+    if (listFields.error) return err(res, listFields.error);
     const level = req.body.level === undefined
       ? existing.level
       : normalizeLevelForWrite(req.body.level);
@@ -1268,21 +1295,25 @@ function createApp(options = {}) {
       requestedHint ?? existing.hint,
       requestedDefinition ?? existing.def,
       requestedExample ?? existing.ex,
-      req.body.tags !== undefined ? JSON.stringify(req.body.tags) : existing.tags,
+      req.body.tags !== undefined ? JSON.stringify(listFields.normalized.tags) : existing.tags,
       requestedPos ?? existing.part_of_speech,
       req.body.ielts_usage ?? existing.ielts_usage,
       req.body.register ?? existing.register,
       requestedHint ?? existing.chinese_meaning,
       requestedDefinition ?? existing.english_definition,
       requestedExample ?? existing.example_sentence,
-      req.body.collocations !== undefined ? JSON.stringify(req.body.collocations) : existing.collocations,
-      req.body.synonyms !== undefined ? JSON.stringify(req.body.synonyms) : existing.synonyms,
+      req.body.collocations !== undefined
+        ? JSON.stringify(listFields.normalized.collocations)
+        : existing.collocations,
+      req.body.synonyms !== undefined
+        ? JSON.stringify(listFields.normalized.synonyms)
+        : existing.synonyms,
       req.body.notes ?? existing.notes,
       req.body.source ?? existing.source,
       level,
       req.body.topic ?? existing.topic,
       req.body.sentence_pattern !== undefined
-        ? JSON.stringify(req.body.sentence_pattern)
+        ? JSON.stringify(listFields.normalized.sentence_pattern)
         : existing.sentence_pattern,
       req.body.learning_action ?? existing.learning_action,
       id
