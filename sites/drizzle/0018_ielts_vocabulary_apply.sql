@@ -1,26 +1,26 @@
-CREATE TEMP TABLE vocabulary_reconciliation_manifest (
+CREATE TABLE vocabulary_apply_0018_reconciliation_manifest (
   id INTEGER PRIMARY KEY,
   normalized_word TEXT NOT NULL,
   source_key TEXT NOT NULL UNIQUE
 );
-INSERT INTO vocabulary_reconciliation_manifest (id, normalized_word, source_key)
+INSERT INTO vocabulary_apply_0018_reconciliation_manifest (id, normalized_word, source_key)
 VALUES
 (1, 'eloquent', 'local-vocabulary-retention:0393508eb1799784c7c3837b56b1c6c121a93239e804ef2bd58f48994c9beb6b'),
 (2, 'mitigate', 'ielts-active:mitigate'),
 (3, 'pervasive', 'local-vocabulary-retention:03d30e134e4d0c1887c07cc125b21c76579022fb7ab4ddcd7b8ca467707bd3c8');
 
-CREATE TEMP TABLE vocabulary_import_guard (
+CREATE TABLE vocabulary_apply_0018_guard (
   ok INTEGER NOT NULL CHECK (ok = 1)
 );
 
-INSERT OR ROLLBACK INTO vocabulary_import_guard (ok)
+INSERT OR ROLLBACK INTO vocabulary_apply_0018_guard (ok)
 SELECT CASE WHEN (
   (
     (SELECT COUNT(*) FROM words) = 3
     AND (
       SELECT COUNT(*)
       FROM words AS live
-      JOIN vocabulary_reconciliation_manifest AS manifest
+      JOIN vocabulary_apply_0018_reconciliation_manifest AS manifest
         ON manifest.id = live.id
        AND lower(trim(live.word)) = manifest.normalized_word
        AND (live.source_key IS NULL OR live.source_key = manifest.source_key)
@@ -44,7 +44,7 @@ SELECT CASE WHEN (
 )
   AND NOT EXISTS (
     SELECT 1
-    FROM vocabulary_reconciliation_manifest AS strike_manifest
+    FROM vocabulary_apply_0018_reconciliation_manifest AS strike_manifest
     JOIN words AS strike_live ON strike_live.id = strike_manifest.id
     WHERE strike_manifest.source_key = 'ielts-active:strike'
       AND NOT (
@@ -72,7 +72,7 @@ SELECT CASE WHEN (
   )
   AND NOT EXISTS (
     SELECT 1
-    FROM vocabulary_reconciliation_manifest AS strike_manifest
+    FROM vocabulary_apply_0018_reconciliation_manifest AS strike_manifest
     JOIN words AS strike_live ON strike_live.id = strike_manifest.id
     WHERE strike_manifest.source_key = 'local-vocabulary-retention:66cea0367919249af4145533f0cb620c93cd8288884681b3f1d60336a6bcd35f'
       AND NOT (
@@ -100,7 +100,7 @@ SELECT CASE WHEN (
   )
   AND NOT EXISTS (
     SELECT 1
-    FROM vocabulary_reconciliation_manifest AS strike_manifest
+    FROM vocabulary_apply_0018_reconciliation_manifest AS strike_manifest
     JOIN words AS strike_live ON strike_live.id = strike_manifest.id
     WHERE strike_manifest.source_key = 'local-vocabulary-retention:c287e0aa24eadaf6c8a43149be7ea03d78d2e1e38e47b9dc16a4a95c5f7c5bb0'
       AND NOT (
@@ -128,7 +128,7 @@ SELECT CASE WHEN (
   )
   AND NOT EXISTS (
     SELECT 1
-    FROM vocabulary_reconciliation_manifest AS strike_manifest
+    FROM vocabulary_apply_0018_reconciliation_manifest AS strike_manifest
     JOIN words AS strike_live ON strike_live.id = strike_manifest.id
     WHERE strike_manifest.source_key = 'local-vocabulary-retention:6f7213b2cc1f4dbdbc056f8faf83c9e1ef6ed39bf3b349cb19eb1340af6202c0'
       AND NOT (
@@ -156,7 +156,7 @@ SELECT CASE WHEN (
   )
   AND NOT EXISTS (
     SELECT 1
-    FROM vocabulary_reconciliation_manifest AS strike_manifest
+    FROM vocabulary_apply_0018_reconciliation_manifest AS strike_manifest
     JOIN words AS strike_live ON strike_live.id = strike_manifest.id
     WHERE strike_manifest.source_key = 'local-vocabulary-retention:db38ed51e093bc5cda3c3d2c2dcd083ce08821f2aee1cff1f1dcced9453a94f9'
       AND NOT (
@@ -184,7 +184,7 @@ SELECT CASE WHEN (
   )
   AND NOT EXISTS (
     SELECT 1
-    FROM vocabulary_reconciliation_manifest AS strike_manifest
+    FROM vocabulary_apply_0018_reconciliation_manifest AS strike_manifest
     JOIN words AS strike_live ON strike_live.id = strike_manifest.id
     WHERE strike_manifest.source_key = 'local-vocabulary-retention:4fff3bdbf4eae32792fffa26d462a06d36db776693df5a628bc918579b0f910f'
       AND NOT (
@@ -215,18 +215,18 @@ THEN 1 ELSE 0 END;
 UPDATE words
 SET source_key = (
   SELECT manifest.source_key
-  FROM vocabulary_reconciliation_manifest AS manifest
+  FROM vocabulary_apply_0018_reconciliation_manifest AS manifest
   WHERE manifest.id = words.id
 )
 WHERE source_key IS NULL
-  AND id IN (SELECT id FROM vocabulary_reconciliation_manifest);
+  AND id IN (SELECT id FROM vocabulary_apply_0018_reconciliation_manifest);
 
-DELETE FROM vocabulary_import_guard;
-INSERT OR ROLLBACK INTO vocabulary_import_guard (ok)
+DELETE FROM vocabulary_apply_0018_guard;
+INSERT OR ROLLBACK INTO vocabulary_apply_0018_guard (ok)
 SELECT CASE WHEN (
   SELECT COUNT(*)
   FROM words AS live
-  JOIN vocabulary_reconciliation_manifest AS manifest
+  JOIN vocabulary_apply_0018_reconciliation_manifest AS manifest
     ON manifest.id = live.id
    AND live.source_key = manifest.source_key
 ) = 3 THEN 1 ELSE 0 END;
@@ -310,14 +310,14 @@ ON CONFLICT(source_key) WHERE source_key IS NOT NULL DO UPDATE SET
   level = excluded.level,
   source = CASE
     WHEN lower(trim(excluded.word)) = 'strike'
-      AND words.id IN (SELECT id FROM vocabulary_reconciliation_manifest)
+      AND words.id IN (SELECT id FROM vocabulary_apply_0018_reconciliation_manifest)
       THEN 'ielts-active-vocabulary-database'
     WHEN lower(trim(excluded.word)) = 'strike' THEN words.source
     ELSE excluded.source
   END,
   topic = CASE
     WHEN lower(trim(excluded.word)) = 'strike'
-      AND words.id IN (SELECT id FROM vocabulary_reconciliation_manifest)
+      AND words.id IN (SELECT id FROM vocabulary_apply_0018_reconciliation_manifest)
       THEN 'General Recognition'
     WHEN lower(trim(excluded.word)) = 'strike' THEN words.topic
     WHEN excluded.source = 'ielts-active-vocabulary-database' AND excluded.topic <> ''
@@ -388,8 +388,8 @@ ON CONFLICT(source_key) WHERE source_key IS NOT NULL DO UPDATE SET
     ELSE words.notes
   END;
 
-DELETE FROM vocabulary_import_guard;
-INSERT OR ROLLBACK INTO vocabulary_import_guard (ok)
+DELETE FROM vocabulary_apply_0018_guard;
+INSERT OR ROLLBACK INTO vocabulary_apply_0018_guard (ok)
 SELECT CASE WHEN
   (SELECT COUNT(*) FROM vocabulary_import_staging) = 3856
   AND (SELECT COUNT(*) FROM words) = 3856
@@ -407,6 +407,6 @@ SELECT CASE WHEN
   ) = 3856
 THEN 1 ELSE 0 END;
 
-DROP TABLE vocabulary_import_guard;
-DROP TABLE vocabulary_reconciliation_manifest;
+DROP TABLE vocabulary_apply_0018_guard;
+DROP TABLE vocabulary_apply_0018_reconciliation_manifest;
 DROP TABLE IF EXISTS vocabulary_import_staging;

@@ -266,7 +266,7 @@ ON CONFLICT(source_key) DO UPDATE SET
 
 function manifestValues(rows) {
   if (rows.length === 0) return "";
-  return `INSERT INTO vocabulary_reconciliation_manifest (id, normalized_word, source_key)
+  return `INSERT INTO vocabulary_apply_0018_reconciliation_manifest (id, normalized_word, source_key)
 VALUES
 ${rows.map((row) => (
     `(${row.id}, ${sqlString(row.normalized_word)}, ${sqlString(row.source_key)})`
@@ -277,7 +277,7 @@ ${rows.map((row) => (
 function strikeFingerprintGuardSql(strikeTargets) {
   return strikeTargets.map((target) => `NOT EXISTS (
     SELECT 1
-    FROM vocabulary_reconciliation_manifest AS strike_manifest
+    FROM vocabulary_apply_0018_reconciliation_manifest AS strike_manifest
     JOIN words AS strike_live ON strike_live.id = strike_manifest.id
     WHERE strike_manifest.source_key = ${sqlString(target.source_key)}
       AND NOT (
@@ -307,24 +307,24 @@ function strikeFingerprintGuardSql(strikeTargets) {
 
 function finalApplySql(manifest, strikeTargets) {
   const strikeGuard = strikeFingerprintGuardSql(strikeTargets);
-  return `CREATE TEMP TABLE vocabulary_reconciliation_manifest (
+  return `CREATE TABLE vocabulary_apply_0018_reconciliation_manifest (
   id INTEGER PRIMARY KEY,
   normalized_word TEXT NOT NULL,
   source_key TEXT NOT NULL UNIQUE
 );
 ${manifestValues(manifest.rows)}
-CREATE TEMP TABLE vocabulary_import_guard (
+CREATE TABLE vocabulary_apply_0018_guard (
   ok INTEGER NOT NULL CHECK (ok = 1)
 );
 
-INSERT OR ROLLBACK INTO vocabulary_import_guard (ok)
+INSERT OR ROLLBACK INTO vocabulary_apply_0018_guard (ok)
 SELECT CASE WHEN (
   (
     (SELECT COUNT(*) FROM words) = ${manifest.inventory_count}
     AND (
       SELECT COUNT(*)
       FROM words AS live
-      JOIN vocabulary_reconciliation_manifest AS manifest
+      JOIN vocabulary_apply_0018_reconciliation_manifest AS manifest
         ON manifest.id = live.id
        AND lower(trim(live.word)) = manifest.normalized_word
        AND (live.source_key IS NULL OR live.source_key = manifest.source_key)
@@ -352,18 +352,18 @@ THEN 1 ELSE 0 END;
 UPDATE words
 SET source_key = (
   SELECT manifest.source_key
-  FROM vocabulary_reconciliation_manifest AS manifest
+  FROM vocabulary_apply_0018_reconciliation_manifest AS manifest
   WHERE manifest.id = words.id
 )
 WHERE source_key IS NULL
-  AND id IN (SELECT id FROM vocabulary_reconciliation_manifest);
+  AND id IN (SELECT id FROM vocabulary_apply_0018_reconciliation_manifest);
 
-DELETE FROM vocabulary_import_guard;
-INSERT OR ROLLBACK INTO vocabulary_import_guard (ok)
+DELETE FROM vocabulary_apply_0018_guard;
+INSERT OR ROLLBACK INTO vocabulary_apply_0018_guard (ok)
 SELECT CASE WHEN (
   SELECT COUNT(*)
   FROM words AS live
-  JOIN vocabulary_reconciliation_manifest AS manifest
+  JOIN vocabulary_apply_0018_reconciliation_manifest AS manifest
     ON manifest.id = live.id
    AND live.source_key = manifest.source_key
 ) = ${manifest.inventory_count} THEN 1 ELSE 0 END;
@@ -447,14 +447,14 @@ ON CONFLICT(source_key) WHERE source_key IS NOT NULL DO UPDATE SET
   level = excluded.level,
   source = CASE
     WHEN lower(trim(excluded.word)) = 'strike'
-      AND words.id IN (SELECT id FROM vocabulary_reconciliation_manifest)
+      AND words.id IN (SELECT id FROM vocabulary_apply_0018_reconciliation_manifest)
       THEN 'ielts-active-vocabulary-database'
     WHEN lower(trim(excluded.word)) = 'strike' THEN words.source
     ELSE excluded.source
   END,
   topic = CASE
     WHEN lower(trim(excluded.word)) = 'strike'
-      AND words.id IN (SELECT id FROM vocabulary_reconciliation_manifest)
+      AND words.id IN (SELECT id FROM vocabulary_apply_0018_reconciliation_manifest)
       THEN 'General Recognition'
     WHEN lower(trim(excluded.word)) = 'strike' THEN words.topic
     WHEN excluded.source = 'ielts-active-vocabulary-database' AND excluded.topic <> ''
@@ -525,8 +525,8 @@ ON CONFLICT(source_key) WHERE source_key IS NOT NULL DO UPDATE SET
     ELSE words.notes
   END;
 
-DELETE FROM vocabulary_import_guard;
-INSERT OR ROLLBACK INTO vocabulary_import_guard (ok)
+DELETE FROM vocabulary_apply_0018_guard;
+INSERT OR ROLLBACK INTO vocabulary_apply_0018_guard (ok)
 SELECT CASE WHEN
   (SELECT COUNT(*) FROM vocabulary_import_staging) = 3856
   AND (SELECT COUNT(*) FROM words) = 3856
@@ -544,8 +544,8 @@ SELECT CASE WHEN
   ) = 3856
 THEN 1 ELSE 0 END;
 
-DROP TABLE vocabulary_import_guard;
-DROP TABLE vocabulary_reconciliation_manifest;
+DROP TABLE vocabulary_apply_0018_guard;
+DROP TABLE vocabulary_apply_0018_reconciliation_manifest;
 DROP TABLE IF EXISTS vocabulary_import_staging;
 `;
 }

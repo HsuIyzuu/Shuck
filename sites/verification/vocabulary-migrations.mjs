@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { constants as sqliteConstants, DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import {
@@ -143,6 +143,19 @@ function executeD1FinalMigration(database, sql) {
       if (!/no transaction is active/i.test(rollbackError.message)) throw rollbackError;
     }
     throw error;
+  }
+}
+
+function executeD1AuthorizedFinalMigration(database, sql) {
+  database.setAuthorizer((actionCode) => (
+    actionCode === sqliteConstants.SQLITE_CREATE_TEMP_TABLE
+      ? sqliteConstants.SQLITE_DENY
+      : sqliteConstants.SQLITE_OK
+  ));
+  try {
+    executeD1FinalMigration(database, sql);
+  } finally {
+    database.setAuthorizer(null);
   }
 }
 
@@ -520,6 +533,49 @@ test("complete staging and final sequence is repeatable without row growth or pr
   const preserved = database.prepare("SELECT * FROM words WHERE id = ?").get(legacy.id);
   assert.equal(preserved.pronunciation_id, 912);
   assert.deepEqual(JSON.parse(preserved.tags), ["mastered", "custom"]);
+});
+
+test("final apply resumes after staged migrations under the D1 schema authorizer", async () => {
+  const database = createLegacyDatabase();
+  const { files, finalSql } = await prepareGeneratedSequence(database, fixtureManifest());
+
+  executeD1AuthorizedFinalMigration(database, finalSql);
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM words").get().count, 3856);
+  assert.deepEqual(
+    database.prepare(
+      "SELECT name FROM sqlite_master WHERE name LIKE 'vocabulary_apply_0018_%'",
+    ).all(),
+    [],
+  );
+
+  for (const [name, sql] of files) {
+    if (/_stage_\d+\.sql$/.test(name)) executeMigration(database, sql);
+  }
+  executeD1AuthorizedFinalMigration(database, finalSql);
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM words").get().count, 3856);
+});
+
+test("D1-authorized guard failure rolls back live changes and helper tables", async () => {
+  const database = createLegacyDatabase();
+  const entry = workbook.entries.find((item) => item.word === "abandon");
+  const legacy = insertLegacy(database, { word: entry.word });
+  const manifest = fixtureManifest([{
+    id: legacy.id,
+    normalized_word: "abandon",
+    source_key: entry.source_key,
+  }]);
+  const { finalSql } = await prepareGeneratedSequence(database, manifest);
+  database.prepare("UPDATE words SET word = 'changed after preflight' WHERE id = ?").run(legacy.id);
+  const before = wordsSnapshot(database);
+
+  assert.throws(() => executeD1AuthorizedFinalMigration(database, finalSql), /constraint/i);
+  assert.deepEqual(wordsSnapshot(database), before);
+  assert.deepEqual(
+    database.prepare(
+      "SELECT name FROM sqlite_master WHERE name LIKE 'vocabulary_apply_0018_%'",
+    ).all(),
+    [],
+  );
 });
 
 test("production final apply packages the active non-empty reconciliation manifest", async () => {
