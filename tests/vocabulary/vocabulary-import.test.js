@@ -13,6 +13,7 @@ const {
   importVocabularyDatabase,
   main,
   planVocabularyImport,
+  runCli,
   timestampedBackupPath,
 } = importerModule;
 
@@ -1596,9 +1597,10 @@ test('WAL staging cleanup still blocks an unrelated private entry', async () => 
     path.join(os.tmpdir(), 'shuck-vocabulary-wal-unexpected-entry-'),
   );
   let privateDirectory;
+  let failure;
 
-  await assert.rejects(
-    importVocabularyDatabase({
+  try {
+    await importVocabularyDatabase({
       databasePath,
       workbookArtifact,
       retentionArtifact,
@@ -1610,14 +1612,109 @@ test('WAL staging cleanup still blocks an unrelated private entry', async () => 
         privateDirectory = path.join(backupDirectory, privateNames[0]);
         fs.writeFileSync(path.join(privateDirectory, 'unrelated.txt'), 'do not remove');
       },
-    }),
-    /unexpected private staging entry blocks cleanup: unrelated\.txt/i,
-  );
+    });
+  } catch (error) {
+    failure = error;
+  }
 
+  assert.equal(failure?.name, 'ImportPostCommitCleanupError');
+  assert.equal(failure?.code, 'IMPORT_COMMITTED_CLEANUP_FAILED');
+  assert.equal(failure?.committed, true);
+  assert.match(failure?.message || '', /import committed.*cleanup failed/i);
+  assert.match(failure?.message || '', /unexpected private staging entry.*unrelated\.txt/i);
+  assert.equal(failure?.backupPath && fs.existsSync(failure.backupPath), true);
+  assert.equal(failure?.restoreSmokePath && fs.existsSync(failure.restoreSmokePath), true);
+  assert.equal(failure?.stagingDirectory, privateDirectory);
+  assert.match(failure?.message || '', new RegExp(privateDirectory.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  const imported = openReadonly(databasePath);
+  assert.equal(imported.pragma('integrity_check', { simple: true }), 'ok');
+  assert.equal(imported.prepare('SELECT COUNT(*) AS count FROM words').get().count, 3856);
+  imported.close();
   assert.equal(
     fs.readFileSync(path.join(privateDirectory, 'unrelated.txt'), 'utf8'),
     'do not remove',
   );
+});
+
+test('CLI reports a committed import distinctly when backup staging cleanup fails', async () => {
+  assert.equal(typeof runCli, 'function');
+  const databasePath = createDatabase();
+  enableWalMode(databasePath);
+  const backupDirectory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'shuck-vocabulary-cli-post-commit-cleanup-'),
+  );
+  let stderr = '';
+
+  const exitCode = await runCli([
+    '--db', databasePath,
+    '--backup-dir', backupDirectory,
+  ], {
+    beforeBackupPublish() {
+      const privateName = fs.readdirSync(backupDirectory)
+        .find((name) => name.startsWith('.shuck-vocabulary-backup-'));
+      fs.writeFileSync(path.join(backupDirectory, privateName, 'unrelated.txt'), 'preserve');
+    },
+    stderr: {
+      write(chunk) {
+        stderr += chunk;
+      },
+    },
+  });
+
+  assert.equal(exitCode, 1);
+  assert.match(stderr, /import committed.*cleanup failed/i);
+  assert.match(stderr, /backup path: .*\.backup\.db/i);
+  assert.doesNotMatch(stderr, /roll(?:ed)?back/i);
+  const imported = openReadonly(databasePath);
+  assert.equal(imported.prepare('SELECT COUNT(*) AS count FROM words').get().count, 3856);
+  imported.close();
+});
+
+test('a primary import failure remains primary when private staging cleanup also fails', async () => {
+  const databasePath = createDatabase();
+  enableWalMode(databasePath);
+  const backupDirectory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'shuck-vocabulary-primary-and-cleanup-failure-'),
+  );
+  const primaryFailure = new Error('primary backup publication hook failed');
+  let privateDirectory;
+  let failure;
+
+  try {
+    await importVocabularyDatabase({
+      databasePath,
+      workbookArtifact,
+      retentionArtifact,
+      backupDirectory,
+      beforeBackupPublish() {
+        const privateName = fs.readdirSync(backupDirectory)
+          .find((name) => name.startsWith('.shuck-vocabulary-backup-'));
+        privateDirectory = path.join(backupDirectory, privateName);
+        fs.writeFileSync(path.join(privateDirectory, 'unrelated.txt'), 'preserve');
+        throw primaryFailure;
+      },
+    });
+  } catch (error) {
+    failure = error;
+  }
+
+  assert.equal(failure, primaryFailure);
+  assert.match(failure.message, /primary backup publication hook failed/i);
+  assert.match(
+    failure.cleanupError?.message || '',
+    /unexpected private staging entry blocks cleanup: unrelated\.txt/i,
+  );
+  assert.equal(
+    fs.readFileSync(path.join(privateDirectory, 'unrelated.txt'), 'utf8'),
+    'preserve',
+  );
+  const database = openReadonly(databasePath);
+  assert.equal(database.prepare('SELECT COUNT(*) AS count FROM words').get().count, 0);
+  assert.equal(
+    database.prepare('PRAGMA table_info(words)').all().some((column) => column.name === 'source_key'),
+    false,
+  );
+  database.close();
 });
 
 test('report publish race reports committed state without touching a symlink sentinel target', async () => {

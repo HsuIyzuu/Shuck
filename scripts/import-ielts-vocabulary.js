@@ -68,6 +68,47 @@ const APPROVED_RETENTION_CONTENT_SHA256 = '37aedd2865b20e83cc5a29c9bbcdf46f506a8
 const CLI_VALUE_ARGUMENTS = new Set(['db', 'workbook', 'retention', 'backup-dir', 'report']);
 const CLI_BOOLEAN_ARGUMENTS = new Set(['dry-run']);
 
+class ImportPostCommitCleanupError extends Error {
+  constructor({
+    backupPath,
+    restoreSmokePath,
+    stagingDirectory,
+    cleanupError,
+  }) {
+    super(
+      [
+        'import committed but cleanup failed',
+        `backup path: ${backupPath}`,
+        `restore-smoke path: ${restoreSmokePath}`,
+        `private staging path: ${stagingDirectory}`,
+        cleanupError.message,
+      ].join('; '),
+      { cause: cleanupError },
+    );
+    this.name = 'ImportPostCommitCleanupError';
+    this.code = 'IMPORT_COMMITTED_CLEANUP_FAILED';
+    this.committed = true;
+    this.backupPath = backupPath;
+    this.restoreSmokePath = restoreSmokePath;
+    this.stagingDirectory = stagingDirectory;
+    this.cleanupError = cleanupError;
+  }
+}
+
+function combineCleanupErrors(errors) {
+  if (errors.length === 1) return errors[0];
+  return new AggregateError(errors, 'multiple importer cleanup operations failed');
+}
+
+function attachCleanupFailure(primaryError, cleanupError) {
+  primaryError.cleanupError = cleanupError;
+  if (primaryError.cause === undefined) primaryError.cause = cleanupError;
+  primaryError.aggregateError = new AggregateError(
+    [primaryError, cleanupError],
+    'import failed and importer cleanup also failed',
+  );
+}
+
 function validateRetentionArtifact(artifact) {
   if (!artifact || typeof artifact !== 'object' || Array.isArray(artifact)) {
     throw new Error('retention artifact must be an object');
@@ -898,6 +939,8 @@ async function importVocabularyDatabase({
   let backupPaths;
   let report;
   let transactionOpen = false;
+  let committed = false;
+  let primaryError;
   try {
     database = new Database(databasePath, { fileMustExist: true });
     validateWordsSchemaCompatibility(database);
@@ -942,7 +985,9 @@ async function importVocabularyDatabase({
     report = applyVocabularyImportToOpenDatabase(database, workbookArtifact, retentionArtifact);
     database.exec('COMMIT');
     transactionOpen = false;
+    committed = true;
   } catch (error) {
+    primaryError = error;
     if (transactionOpen) {
       try {
         database.exec('ROLLBACK');
@@ -952,9 +997,33 @@ async function importVocabularyDatabase({
     }
     throw error;
   } finally {
-    backupSource?.close();
-    database?.close();
-    cleanupPrivateStagingDirectory(backupPaths?.stagingDirectory);
+    const cleanupErrors = [];
+    for (const cleanup of [
+      () => backupSource?.close(),
+      () => database?.close(),
+      () => cleanupPrivateStagingDirectory(backupPaths?.stagingDirectory),
+    ]) {
+      try {
+        cleanup();
+      } catch (error) {
+        cleanupErrors.push(error);
+      }
+    }
+    if (cleanupErrors.length > 0) {
+      const cleanupError = combineCleanupErrors(cleanupErrors);
+      if (primaryError) {
+        attachCleanupFailure(primaryError, cleanupError);
+      } else if (committed) {
+        throw new ImportPostCommitCleanupError({
+          backupPath: backup?.backupPath,
+          restoreSmokePath: backup?.restorePath,
+          stagingDirectory: backupPaths?.stagingDirectory.directoryPath,
+          cleanupError,
+        });
+      } else {
+        throw cleanupError;
+      }
+    }
   }
   return {
     ...report,
@@ -1158,6 +1227,7 @@ async function main(argv = process.argv.slice(2), runtime = {}) {
       : await importVocabularyDatabase({
         ...options,
         backupDirectory: args['backup-dir'],
+        beforeBackupPublish: runtime.beforeBackupPublish,
         reservedOutputPaths: args.report ? [args.report] : [],
       });
     committed = !args['dry-run'];
@@ -1178,10 +1248,19 @@ async function main(argv = process.argv.slice(2), runtime = {}) {
   }
 }
 
+async function runCli(argv = process.argv.slice(2), runtime = {}) {
+  try {
+    await main(argv, runtime);
+    return 0;
+  } catch (error) {
+    (runtime.stderr || process.stderr).write(`${error.message}\n`);
+    return 1;
+  }
+}
+
 if (require.main === module) {
-  main().catch((error) => {
-    process.stderr.write(`${error.message}\n`);
-    process.exitCode = 1;
+  runCli().then((exitCode) => {
+    process.exitCode = exitCode;
   });
 }
 
@@ -1195,6 +1274,7 @@ module.exports = {
   parseCliArguments,
   planVocabularyImport,
   reportFromPlan,
+  runCli,
   assertDistinctReportPath,
   timestampedBackupPath,
   validateArtifacts,
