@@ -110,6 +110,15 @@
     return validateWordPage(result);
   }
 
+  function vocabularyQueryKey(query = {}) {
+    return JSON.stringify([
+      query.level && query.level !== 'all' ? query.level : 'all',
+      typeof query.mastered === 'boolean' ? query.mastered : null,
+      String(query.q || '').trim().toLowerCase(),
+      Number(query.limit) || 60,
+    ]);
+  }
+
   function createVocabularyController({
     getWords,
     onChange = () => {},
@@ -132,6 +141,7 @@
     let loadMorePromise = null;
     let resetPromise = null;
     let searchTimer = null;
+    const queryCache = new Map();
 
     function notify() {
       onChange(state);
@@ -151,17 +161,20 @@
       const requestGeneration = reset ? ++generation : generation;
       const previousItems = state.items;
       const previousCursor = state.cursor;
-      if (reset) {
-        state.items = [];
-        state.cursor = null;
+      const requestQuery = queryFor(reset ? null : previousCursor);
+      const cacheKey = vocabularyQueryKey(requestQuery);
+      const cached = reset ? queryCache.get(cacheKey) : null;
+      if (cached) {
+        state.items = [...cached.items];
+        state.cursor = cached.cursor;
       }
-      state.loading = true;
+      state.loading = !cached;
       state.error = '';
       notify();
 
       let requestPromise;
       requestPromise = Promise.resolve()
-        .then(() => getWords(queryFor(reset ? null : previousCursor)))
+        .then(() => getWords(requestQuery))
         .then(validateControllerPage)
         .then((result) => {
           if (requestGeneration !== generation) return false;
@@ -169,15 +182,17 @@
             ? [...result.items]
             : [...previousItems, ...result.items];
           state.cursor = result.next_cursor;
+          queryCache.set(cacheKey, {
+            items: [...state.items],
+            cursor: state.cursor,
+          });
           state.error = '';
           return true;
         })
         .catch((error) => {
           if (requestGeneration === generation) {
-            if (!reset) {
-              state.items = previousItems;
-              state.cursor = previousCursor;
-            }
+            state.items = cached ? [...cached.items] : previousItems;
+            state.cursor = cached ? cached.cursor : previousCursor;
             state.error = error && error.message ? error.message : 'Could not load vocabulary';
             onError(error);
           }
@@ -297,6 +312,7 @@
     getDraftLevel,
     getVocabularyVisibility,
     normalizeWordDetailItems,
+    vocabularyQueryKey,
     seedWordsIfEmpty,
     setDraftLevelValue,
     setVocabularyPage,

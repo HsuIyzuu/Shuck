@@ -301,7 +301,8 @@ test('word query starts at sixty items and filter changes reset pagination', () 
   assert.match(stateModule, /level: 'all',[\s\S]*mastered: null,[\s\S]*limit: 60/);
   assert.match(html, /const wordQuery=vocabularyController\.state/);
   assert.match(html, /function filterWords\(filter,el\)\{[\s\S]*VocabularyState\.setVocabularyPage\(wordQuery,filter\);[\s\S]*refreshWords\(\{reset:true\}\);[\s\S]*\}/);
-  assert.match(stateModule, /getWords\(queryFor\(reset \? null : previousCursor\)\)/);
+  assert.match(stateModule, /const requestQuery = queryFor\(reset \? null : previousCursor\)/);
+  assert.match(stateModule, /getWords\(requestQuery\)/);
 });
 
 test('debounce waits 250ms before resetting the word search', () => {
@@ -455,7 +456,7 @@ test('executable pagination preserves state on failure and recovers controls for
   assert.equal(controller.state.error, '');
 });
 
-test('executable reset clears visible state immediately and stays cleared on failure', async () => {
+test('executable uncached reset keeps visible state until replacement data arrives', async () => {
   const { createVocabularyController } = require('../../public/vocabulary-state.js');
   const resetRequest = deferred();
   const controller = createVocabularyController({
@@ -465,15 +466,96 @@ test('executable reset clears visible state immediately and stays cleared on fai
   controller.state.cursor = 'keep-cursor';
 
   const reset = controller.refresh({ reset: true });
-  assert.deepEqual(controller.state.items, []);
-  assert.equal(controller.state.cursor, null);
+  assert.deepEqual(controller.state.items.map((item) => item.word), ['keep-me']);
+  assert.equal(controller.state.cursor, 'keep-cursor');
   assert.equal(controller.state.loading, true);
   resetRequest.reject(new Error('reset failed'));
   await reset;
-  assert.deepEqual(controller.state.items, []);
-  assert.equal(controller.state.cursor, null);
+  assert.deepEqual(controller.state.items.map((item) => item.word), ['keep-me']);
+  assert.equal(controller.state.cursor, 'keep-cursor');
   assert.equal(controller.state.loading, false);
   assert.match(controller.state.error, /reset failed/);
+});
+
+test('executable reset renders a cached page immediately and revalidates it in the background', async () => {
+  const {
+    createVocabularyController,
+    setVocabularyPage,
+  } = require('../../public/vocabulary-state.js');
+  const revalidation = deferred();
+  const calls = [];
+  const controller = createVocabularyController({
+    getWords: (query) => {
+      calls.push({ ...query });
+      if (calls.length === 1) {
+        return Promise.resolve({
+          items: [{ id: 1, word: 'alpha', level: 'A', tags: [] }],
+          next_cursor: null,
+        });
+      }
+      if (calls.length === 2) {
+        return Promise.resolve({
+          items: [{ id: 2, word: 'beta', level: 'B', tags: [] }],
+          next_cursor: null,
+        });
+      }
+      return revalidation.promise;
+    },
+  });
+
+  setVocabularyPage(controller.state, 'A');
+  await controller.refresh({ reset: true });
+  setVocabularyPage(controller.state, 'B');
+  await controller.refresh({ reset: true });
+
+  setVocabularyPage(controller.state, 'A');
+  const refresh = controller.refresh({ reset: true });
+  assert.deepEqual(controller.state.items.map((item) => item.word), ['alpha']);
+  assert.equal(controller.state.loading, false);
+
+  revalidation.resolve({
+    items: [{ id: 1, word: 'alpha updated', level: 'A', tags: [] }],
+    next_cursor: null,
+  });
+  await refresh;
+  assert.deepEqual(controller.state.items.map((item) => item.word), ['alpha updated']);
+  assert.equal(calls.length, 3);
+});
+
+test('executable query cache separates level mastered search and cursor pages', async () => {
+  const {
+    createVocabularyController,
+    setVocabularyPage,
+  } = require('../../public/vocabulary-state.js');
+  const calls = [];
+  const controller = createVocabularyController({
+    getWords: async (query) => {
+      calls.push({ ...query });
+      return {
+        items: [{ id: calls.length, word: JSON.stringify(query) }],
+        next_cursor: query.cursor ? null : `cursor-${calls.length}`,
+      };
+    },
+  });
+
+  setVocabularyPage(controller.state, 'A');
+  await controller.refresh({ reset: true });
+  await controller.loadMore();
+  controller.state.q = 'mitigate';
+  await controller.refresh({ reset: true });
+  setVocabularyPage(controller.state, 'mastered');
+  await controller.refresh({ reset: true });
+
+  assert.equal(calls.length, 4);
+  assert.deepEqual(
+    calls.map(({ level, mastered, q, cursor }) => ({ level, mastered, q, cursor })),
+    [
+      { level: 'A', mastered: false, q: '', cursor: null },
+      { level: 'A', mastered: false, q: '', cursor: 'cursor-1' },
+      { level: 'A', mastered: false, q: 'mitigate', cursor: null },
+      { level: 'all', mastered: true, q: 'mitigate', cursor: null },
+    ]
+  );
 });
 
 test('executable vocabulary visibility prioritizes retry error over normal empty state', () => {
@@ -535,8 +617,8 @@ test('executable pagination prevents duplicates and ignores stale load-more resu
   assert.equal(calls[1].cursor, null);
   loadPage.resolve({ items: [{ word: 'stale' }], next_cursor: 'stale-cursor' });
   await firstLoad;
-  assert.deepEqual(controller.state.items, []);
-  assert.equal(controller.state.cursor, null);
+  assert.deepEqual(controller.state.items.map((item) => item.word), ['old']);
+  assert.equal(controller.state.cursor, 'old-cursor');
 
   resetPage.resolve({ items: [{ word: 'fresh' }], next_cursor: 'fresh-cursor' });
   await reset;
