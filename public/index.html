@@ -1377,6 +1377,11 @@ const vocabularyController=VocabularyState.createVocabularyController({
   onChange:()=>renderWordResults(),
 });
 const wordQuery=vocabularyController.state;
+const wordMutationQueue=VocabularyState.createWordMutationQueue({
+  updateWord:(id,payload)=>DB.updateWord(id,payload),
+  applyWord:(word)=>vocabularyController.applyWordRecord(word),
+  onError:(error)=>showVocabularyError(error),
+});
 let vocabView='input';
 let activeInputMode=null;
 let activeDraftGroup=null;
@@ -1952,6 +1957,10 @@ function showVocabularyError(error){
   renderWordResults();
 }
 
+function enqueueWordMutation(previousWord,optimisticWord,payload){
+  return wordMutationQueue.enqueue({previousWord,optimisticWord,payload});
+}
+
 function handleWordCardKeydown(event, id){
   if(event.key==='Enter' || event.key===' ' || event.key==='Spacebar'){
     event.preventDefault();
@@ -1969,23 +1978,17 @@ function speak(word){ const u=new SpeechSynthesisUtterance(word);u.lang='en-US';
 
 async function toggleWordLevel(id,level,currentLevel){
   if(currentLevel===level) return;
-  try{
-    await DB.updateWord(id,{level});
-    await refreshWords({reset:true});
-  }catch(error){
-    showVocabularyError(error);
-  }
+  const previousWord=wordQuery.items.find((word)=>Number(word.id)===Number(id));
+  if(!previousWord) return;
+  await enqueueWordMutation(previousWord,{...previousWord,level},{level});
 }
 async function toggleMastered(id,currentTags){
   const tags=currentTags.includes('mastered')
     ? currentTags.filter((tag)=>tag!=='mastered')
     : [...currentTags,'mastered'];
-  try{
-    await DB.updateWord(id,{tags});
-    await refreshWords({reset:true});
-  }catch(error){
-    showVocabularyError(error);
-  }
+  const previousWord=wordQuery.items.find((word)=>Number(word.id)===Number(id));
+  if(!previousWord) return;
+  await enqueueWordMutation(previousWord,{...previousWord,tags},{tags});
 }
 async function deleteWord(id){
   if(!confirm('Delete this word?')) return;

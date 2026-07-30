@@ -224,21 +224,26 @@ test('level controls replace legacy vocabulary tags while keeping Mastered fourt
   assert.doesNotMatch(html, /const badges=tags\.map/);
 });
 
-test('level mutation updates only a changed level and refreshes from the first page', () => {
+test('level mutation updates only a changed level without refreshing the list', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const mutation = html.match(/async function toggleWordLevel\(id,level,currentLevel\)\{([\s\S]*?)\n\}/);
 
+  assert.ok(mutation);
   assert.match(html, /async function toggleWordLevel\(id,level,currentLevel\)\{\s*if\(currentLevel===level\) return;/);
-  assert.match(html, /await DB\.updateWord\(id,\{level\}\);[\s\S]*await refreshWords\(\{reset:true\}\);/);
-  assert.match(html, /catch\(error\)\{\s*showVocabularyError\(error\);/);
+  assert.match(mutation[1], /enqueueWordMutation\([\s\S]*\{level\}/);
+  assert.doesNotMatch(mutation[1], /refreshWords/);
+  assert.match(html, /const wordMutationQueue=VocabularyState\.createWordMutationQueue\([\s\S]*onError:\(error\)=>showVocabularyError\(error\)/);
 });
 
 test('mastered mutation remains independent from the A B C level', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const mutation = html.match(/async function toggleMastered\(id,currentTags\)\{([\s\S]*?)\n\}/);
 
+  assert.ok(mutation);
   assert.match(html, /async function toggleMastered\(id,currentTags\)\{/);
-  assert.match(html, /currentTags\.includes\('mastered'\)/);
-  assert.match(html, /await DB\.updateWord\(id,\{tags\}\);/);
-  assert.match(html, /await refreshWords\(\{reset:true\}\);/);
+  assert.match(mutation[1], /currentTags\.includes\('mastered'\)/);
+  assert.match(mutation[1], /enqueueWordMutation\([\s\S]*\{tags\}/);
+  assert.doesNotMatch(mutation[1], /refreshWords/);
   assert.doesNotMatch(html, /toggleMastered\([^)]*\)[\s\S]{0,250}DB\.updateWord\([^)]*\{level/);
 });
 
@@ -556,6 +561,92 @@ test('executable query cache separates level mastered search and cursor pages', 
       { level: 'all', mastered: true, q: 'mitigate', cursor: null },
     ]
   );
+});
+
+test('executable optimistic word replacement respects All A B C and Mastered membership', async () => {
+  const {
+    createVocabularyController,
+    setVocabularyPage,
+  } = require('../../public/vocabulary-state.js');
+  const word = { id: 7, word: 'mitigate', level: 'A', tags: [] };
+  const controller = createVocabularyController({
+    getWords: async () => ({ items: [word], next_cursor: null }),
+  });
+
+  await controller.refresh({ reset: true });
+  const allRollback = controller.optimisticallyReplaceWord({
+    ...word,
+    tags: ['mastered'],
+  });
+  assert.deepEqual(controller.state.items.map((item) => item.id), [7]);
+  assert.deepEqual(controller.state.items[0].tags, ['mastered']);
+  allRollback();
+  assert.deepEqual(controller.state.items[0].tags, []);
+
+  setVocabularyPage(controller.state, 'A');
+  await controller.refresh({ reset: true });
+  const levelRollback = controller.optimisticallyReplaceWord({
+    ...word,
+    level: 'B',
+  });
+  assert.deepEqual(controller.state.items, []);
+  levelRollback();
+  assert.equal(controller.state.items[0].level, 'A');
+
+  const masteredWord = { ...word, tags: ['mastered'] };
+  setVocabularyPage(controller.state, 'mastered');
+  controller.optimisticallyReplaceWord(masteredWord);
+  const masteredRollback = controller.optimisticallyReplaceWord({
+    ...masteredWord,
+    tags: [],
+  });
+  assert.deepEqual(controller.state.items, []);
+  masteredRollback();
+  assert.deepEqual(controller.state.items[0].tags, ['mastered']);
+});
+
+test('executable word mutation queue prevents older results from replacing newer optimistic state', async () => {
+  const { createWordMutationQueue } = require('../../public/vocabulary-state.js');
+  const first = deferred();
+  const second = deferred();
+  const applied = [];
+  const calls = [];
+  const queue = createWordMutationQueue({
+    updateWord: (id, payload) => {
+      calls.push({ id, payload });
+      return calls.length === 1 ? first.promise : second.promise;
+    },
+    applyWord: (word) => applied.push({ ...word }),
+  });
+  const original = { id: 4, word: 'alpha', level: 'A', tags: [] };
+
+  const one = queue.enqueue({
+    previousWord: original,
+    optimisticWord: { ...original, tags: ['mastered'] },
+    payload: { tags: ['mastered'] },
+  });
+  const two = queue.enqueue({
+    previousWord: { ...original, tags: ['mastered'] },
+    optimisticWord: { ...original, tags: ['mastered'], level: 'B' },
+    payload: { level: 'B' },
+  });
+  await Promise.resolve();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(applied.at(-1), {
+    ...original,
+    tags: ['mastered'],
+    level: 'B',
+  });
+
+  first.resolve({ ...original, tags: ['mastered'] });
+  await one;
+  await Promise.resolve();
+  assert.equal(calls.length, 2);
+  assert.equal(applied.at(-1).level, 'B');
+
+  second.reject(new Error('save failed'));
+  await Promise.all([one, two]);
+  assert.deepEqual(applied.at(-1), { ...original, tags: ['mastered'] });
 });
 
 test('executable vocabulary visibility prioritizes retry error over normal empty state', () => {

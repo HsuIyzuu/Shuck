@@ -119,6 +119,108 @@
     ]);
   }
 
+  function normalizedWordTags(word) {
+    if (Array.isArray(word && word.tags)) return word.tags;
+    try {
+      const parsed = JSON.parse(word && word.tags ? word.tags : '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function wordMatchesVocabularyQuery(word, query = {}) {
+    const level = ['A', 'B', 'C'].includes(word && word.level) ? word.level : 'C';
+    const tags = normalizedWordTags(word);
+    if (query.level && query.level !== 'all' && level !== query.level) return false;
+    if (query.mastered === true && !tags.includes('mastered')) return false;
+    if (query.mastered === false && tags.includes('mastered')) return false;
+    const search = String(query.q || '').trim().toLowerCase();
+    if (!search) return true;
+    const values = [
+      word.word,
+      word.chinese_meaning,
+      word.hint,
+      word.english_definition,
+      word.def,
+      word.notes,
+      word.topic,
+      word.sentence_pattern,
+      word.learning_action,
+      word.collocations,
+      word.synonyms,
+    ];
+    return values.some((value) => {
+      const text = Array.isArray(value) ? value.join(' ') : value;
+      return String(text || '').toLowerCase().includes(search);
+    });
+  }
+
+  function patchWordPage(items, word, query) {
+    const list = Array.isArray(items) ? items : [];
+    const existingIndex = list.findIndex((item) => Number(item.id) === Number(word.id));
+    if (!wordMatchesVocabularyQuery(word, query)) {
+      return existingIndex < 0
+        ? [...list]
+        : list.filter((item) => Number(item.id) !== Number(word.id));
+    }
+    const next = existingIndex < 0
+      ? [...list, word]
+      : list.map((item, index) => index === existingIndex ? word : item);
+    next.sort((left, right) => {
+      const byWord = String(left.word || '').localeCompare(String(right.word || ''), undefined, {
+        sensitivity: 'base',
+      });
+      return byWord || Number(left.id) - Number(right.id);
+    });
+    const pageSize = Math.max(list.length, 1);
+    return next.slice(0, pageSize);
+  }
+
+  function createWordMutationQueue({
+    updateWord,
+    applyWord,
+    onError = () => {},
+  }) {
+    if (typeof updateWord !== 'function') throw new Error('updateWord is required');
+    if (typeof applyWord !== 'function') throw new Error('applyWord is required');
+    const entries = new Map();
+
+    function enqueue({ previousWord, optimisticWord, payload }) {
+      const id = optimisticWord && optimisticWord.id;
+      if (id === undefined || id === null) throw new Error('word id is required');
+      let entry = entries.get(id);
+      if (!entry) {
+        entry = {
+          confirmedWord: previousWord,
+          latestVersion: 0,
+          tail: Promise.resolve(),
+        };
+        entries.set(id, entry);
+      }
+      const version = ++entry.latestVersion;
+      applyWord(optimisticWord);
+      const operation = entry.tail.then(async () => {
+        try {
+          const savedWord = await updateWord(id, payload);
+          entry.confirmedWord = savedWord;
+          if (version === entry.latestVersion) applyWord(savedWord);
+          return true;
+        } catch (error) {
+          if (version === entry.latestVersion) {
+            applyWord(entry.confirmedWord);
+            onError(error);
+          }
+          return false;
+        }
+      });
+      entry.tail = operation.then(() => undefined);
+      return operation;
+    }
+
+    return { enqueue };
+  }
+
   function createVocabularyController({
     getWords,
     onChange = () => {},
@@ -185,6 +287,7 @@
           queryCache.set(cacheKey, {
             items: [...state.items],
             cursor: state.cursor,
+            query: { ...requestQuery, cursor: null },
           });
           state.error = '';
           return true;
@@ -234,7 +337,45 @@
       }, 250);
     }
 
-    return { state, refresh, loadMore, scheduleSearch };
+    function applyWordRecord(word) {
+      const activeQuery = queryFor(null);
+      state.items = patchWordPage(state.items, word, activeQuery);
+      for (const [key, cachedPage] of queryCache.entries()) {
+        queryCache.set(key, {
+          ...cachedPage,
+          items: patchWordPage(cachedPage.items, word, cachedPage.query),
+        });
+      }
+      notify();
+      return word;
+    }
+
+    function optimisticallyReplaceWord(word) {
+      let previousWord = state.items.find((item) => Number(item.id) === Number(word.id));
+      if (!previousWord) {
+        for (const cachedPage of queryCache.values()) {
+          previousWord = cachedPage.items.find((item) => Number(item.id) === Number(word.id));
+          if (previousWord) break;
+        }
+      }
+      applyWordRecord(word);
+      let active = true;
+      return () => {
+        if (!active || !previousWord) return false;
+        active = false;
+        applyWordRecord(previousWord);
+        return true;
+      };
+    }
+
+    return {
+      state,
+      refresh,
+      loadMore,
+      scheduleSearch,
+      applyWordRecord,
+      optimisticallyReplaceWord,
+    };
   }
 
   function setVocabularyPage(state, page) {
@@ -308,6 +449,7 @@
 
   return {
     createVocabularyController,
+    createWordMutationQueue,
     createWordsApi,
     getDraftLevel,
     getVocabularyVisibility,
