@@ -65,10 +65,10 @@ test('smart paste input is compact and lexicon removes helper copy', () => {
   assert.doesNotMatch(html, /Filters stay lightweight on purpose so the shelf remains quick to scan before you commit to a search/);
 });
 
-test('lexicon cards render in a three-column grid with pronunciation beside the word', () => {
+test('lexicon cards render in a four-column desktop grid with pronunciation beside the word', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
 
-  assert.match(html, /\.word-grid\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/);
+  assert.match(html, /\.word-grid\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\);/);
   assert.match(html, /\.wfront\s*\{\s*display:\s*flex;\s*flex-direction:\s*column;/);
   assert.match(html, /\.word-copy\s*\{\s*flex:\s*1 1 auto;\s*min-width:\s*0;/);
   assert.match(html, /class="word-heading-line"/);
@@ -82,7 +82,7 @@ test('lexicon card fronts keep their exact structural order while flipped cards 
 
   assert.match(
     html,
-    /\.word-grid\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);\s*gap:\s*var\(--space-md\);\s*align-items:\s*start;/
+    /\.word-grid\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\);\s*gap:\s*var\(--space-md\);\s*align-items:\s*start;/
   );
   assert.match(html, /\.word-card\.flipped\s*\{\s*height:\s*auto;\s*\}/);
   assert.doesNotMatch(html, /\.word-card\s*\{[^}]*\b(?:height|min-height)\s*:/);
@@ -93,6 +93,45 @@ test('lexicon card fronts keep their exact structural order while flipped cards 
     front[1],
     /class="word-header"[\s\S]*class="word-heading-line"[\s\S]*\$\{pronunciationInline\}[\s\S]*class="word-pos"[\s\S]*class="word-hint"[\s\S]*class="word-footer-row"/
   );
+});
+
+test('vocabulary uses a wide four three one responsive grid with full-width long details', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+
+  assert.match(html, /#sec-vocab\s*\{\s*max-width:\s*min\(1500px,\s*calc\(100vw - 48px\)\);/);
+  assert.match(
+    html,
+    /@media\(max-width:1100px\)\s*\{[\s\S]*?\.word-grid\s*\{\s*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/
+  );
+  assert.match(
+    html,
+    /@media\(max-width:620px\)\s*\{[\s\S]*?\.word-grid[\s\S]*?grid-template-columns:\s*1fr;/
+  );
+  assert.match(html, /\.word-detail-stack\s*\{[\s\S]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/);
+  assert.match(html, /\.word-detail-full\s*\{\s*grid-column:\s*1\s*\/\s*-1;/);
+  for (const label of [
+    'Definition',
+    'IELTS Example',
+    'Collocations',
+    'Sentence Pattern',
+    'Synonyms',
+    'Notes',
+  ]) {
+    assert.match(
+      html,
+      new RegExp(`renderWordDetail\\('${label}',[^\\n]+,'[^']*word-detail-full`)
+    );
+  }
+});
+
+test('background vocabulary renders preserve the focused card control when it still exists', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8');
+  const renderer = html.match(/function renderWordResults\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(renderer);
+  assert.match(renderer[1], /const focusState=captureWordGridFocus\(\)/);
+  assert.match(renderer[1], /restoreWordGridFocus\(focusState\)/);
+  assert.match(html, /function captureWordGridFocus\(\)\{[\s\S]*document\.activeElement/);
+  assert.match(html, /function restoreWordGridFocus\(focusState\)\{[\s\S]*\.focus\(\)/);
 });
 
 test('hidden vocabulary status banners stay out of the successful layout', () => {

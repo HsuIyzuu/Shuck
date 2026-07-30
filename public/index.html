@@ -107,7 +107,8 @@ select { border-radius: 20px; cursor: pointer; }
 .pill.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
 /* vocabulary */
-.word-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); align-items: start; }
+#sec-vocab { max-width: min(1500px, calc(100vw - 48px)); }
+.word-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-md); align-items: start; }
 .word-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1rem 1.1rem 1.15rem; cursor: pointer; transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease, opacity .24s ease; position: relative; overflow: hidden; }
 .word-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 4px 16px var(--accent-shadow); }
 .word-card.flipped { height: auto; }
@@ -124,7 +125,8 @@ select { border-radius: 20px; cursor: pointer; }
 .word-hint { font-size: 13px; color: var(--muted); line-height: 1.6; }
 .word-def  { font-size: 14px; color: var(--ink); line-height: 1.6; margin-bottom: 8px; }
 .word-ex   { font-size: 13px; color: var(--muted); font-style: italic; line-height: 1.5; border-left: 3px solid var(--accent); padding-left: 10px; }
-.word-detail-stack { display:grid; gap: 10px; margin-top: 10px; }
+.word-detail-stack { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 10px; }
+.word-detail-full { grid-column: 1 / -1; }
 .word-edit-btn {
   position: absolute;
   top: 12px;
@@ -785,6 +787,10 @@ select { border-radius: 20px; cursor: pointer; }
   .writing-revision-stage { grid-template-columns: 1fr; }
 }
 
+@media(max-width:1100px) {
+  .word-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 @media(max-width:620px) {
   nav { padding: 1rem; flex-wrap: wrap; gap: 8px; }
   .section { padding: 1.5rem 1rem; }
@@ -793,9 +799,14 @@ select { border-radius: 20px; cursor: pointer; }
   .writing-score-submit input, .writing-score-submit .btn { flex: 1 1 0; }
   .draft-review-layout { grid-template-columns: 1fr; }
   .draft-review-aside { position: static; top: auto; }
+  .word-detail-stack,
+  .word-edit-grid { grid-template-columns: 1fr; }
+  .word-detail-full,
+  .word-edit-field-full { grid-column: 1; }
   .lexicon-title-row,
   .lexicon-results-head { align-items: start; }
   #sec-reading { max-width: calc(100vw - 20px); }
+  #sec-vocab { max-width: calc(100vw - 20px); }
   .reading-page { padding: .95rem; border-radius: 22px; }
   .reading-popover { max-width: calc(100vw - 18px); }
 }
@@ -1960,12 +1971,12 @@ function renderWordCard(w){
   const currentLevel=LEVEL_CFG[w.level]?w.level:'C';
   const dots=[
     ...Object.entries(LEVEL_CFG).map(([level,c])=>
-      `<button type="button" class="tag-dot-btn" data-level="${level}" aria-label="Set ${wordLabel} to level ${c.label}" aria-pressed="${currentLevel===level?'true':'false'}" title="Level ${c.label}" onclick='event.stopPropagation();toggleWordLevel(${w.id},${JSON.stringify(level)},${JSON.stringify(currentLevel)})'>
+      `<button type="button" class="tag-dot-btn" data-level="${level}" data-focus-key="level-${level}" aria-label="Set ${wordLabel} to level ${c.label}" aria-pressed="${currentLevel===level?'true':'false'}" title="Level ${c.label}" onclick='event.stopPropagation();toggleWordLevel(${w.id},${JSON.stringify(level)},${JSON.stringify(currentLevel)})'>
         <span class="tag-dot ${currentLevel===level?'on':'is-muted'}" style="${getLevelStyleVars(level)}" aria-hidden="true"></span>
       </button>`
     ),
     ...Object.entries(TAG_CFG).map(([tag,c])=>
-      `<button type="button" class="tag-dot-btn" data-tag="${tag}" aria-label="${tags.includes(tag)?'Remove':'Add'} ${c.label} tag for ${wordLabel}" aria-pressed="${tags.includes(tag)?'true':'false'}" title="${tags.includes(tag)?'Remove':'Add'} ${c.label} tag for ${wordLabel}" onclick='event.stopPropagation();toggleMastered(${w.id},${JSON.stringify(tags)})'>
+      `<button type="button" class="tag-dot-btn" data-tag="${tag}" data-focus-key="tag-${tag}" aria-label="${tags.includes(tag)?'Remove':'Add'} ${c.label} tag for ${wordLabel}" aria-pressed="${tags.includes(tag)?'true':'false'}" title="${tags.includes(tag)?'Remove':'Add'} ${c.label} tag for ${wordLabel}" onclick='event.stopPropagation();toggleMastered(${w.id},${JSON.stringify(tags)})'>
         <span class="tag-dot ${tags.includes(tag)?'on':'is-muted'}" style="${getTagStyleVars(tag)}" aria-hidden="true"></span>
       </button>`
     ),
@@ -1977,7 +1988,7 @@ function renderWordCard(w){
     ),
   ].join('');
   return `
-    <div class="word-card" id="wc-${w.id}" tabindex="0" role="button" aria-pressed="false" aria-label="Flip vocabulary card for ${wordLabel}" onclick="flipCard(${w.id})" onkeydown="handleWordCardKeydown(event,${w.id})">
+    <div class="word-card" id="wc-${w.id}" data-focus-key="card" tabindex="0" role="button" aria-pressed="false" aria-label="Flip vocabulary card for ${wordLabel}" onclick="flipCard(${w.id})" onkeydown="handleWordCardKeydown(event,${w.id})">
       <div class="wfront">
         <div class="word-header">
           <div class="word-copy">
@@ -1999,25 +2010,48 @@ function renderWordCard(w){
         </div>
       </div>
       <div class="wback">
-        <button type="button" class="word-edit-btn" onclick="event.stopPropagation();openWordEditor(${w.id},event)" aria-label="Edit ${wordLabel}" title="Edit word details">✎</button>
+        <button type="button" class="word-edit-btn" data-focus-key="edit" onclick="event.stopPropagation();openWordEditor(${w.id},event)" aria-label="Edit ${wordLabel}" title="Edit word details">✎</button>
         <div class="word-detail-stack">
           ${renderWordDetail('Part of Speech',w.part_of_speech||w.pos)}
           ${renderWordDetail('Core Meaning',w.chinese_meaning||w.hint)}
           ${renderWordDetail('Topic',w.topic)}
-          ${renderWordDetail('Definition',w.english_definition||w.def)}
-          ${renderWordDetail('IELTS Example',w.example_sentence||w.ex,'word-ex')}
+          ${renderWordDetail('Definition',w.english_definition||w.def,'word-detail-full')}
+          ${renderWordDetail('IELTS Example',w.example_sentence||w.ex,'word-ex word-detail-full')}
           ${renderWordDetail('IELTS Usage',[w.register,w.ielts_usage].filter(Boolean).join(' · '))}
-          ${renderWordDetail('Collocations',VocabularyState.normalizeWordDetailItems(w.collocations).join(' · '))}
-          ${renderWordDetail('Sentence Pattern',VocabularyState.normalizeWordDetailItems(w.sentence_pattern).join(' · '))}
-          ${renderWordDetail('Synonyms',VocabularyState.normalizeWordDetailItems(w.synonyms).join(' · '))}
+          ${renderWordDetail('Collocations',VocabularyState.normalizeWordDetailItems(w.collocations).join(' · '),'word-detail-full')}
+          ${renderWordDetail('Sentence Pattern',VocabularyState.normalizeWordDetailItems(w.sentence_pattern).join(' · '),'word-detail-full')}
+          ${renderWordDetail('Synonyms',VocabularyState.normalizeWordDetailItems(w.synonyms).join(' · '),'word-detail-full')}
           ${renderWordDetail('Learning Action',w.learning_action)}
-          ${renderWordDetail('Notes',w.notes)}
+          ${renderWordDetail('Notes',w.notes,'word-detail-full')}
         </div>
       </div>
     </div>`;
 }
 
+function captureWordGridFocus(){
+  const grid=document.getElementById('word-grid');
+  const active=document.activeElement;
+  if(!grid||!active||!grid.contains(active)) return null;
+  const card=active.closest('.word-card');
+  if(!card) return null;
+  return {
+    id:card.id.replace('wc-',''),
+    key:active===card?'card':active.dataset.focusKey||null,
+  };
+}
+
+function restoreWordGridFocus(focusState){
+  if(!focusState) return;
+  const card=document.getElementById(`wc-${focusState.id}`);
+  if(!card) return;
+  const target=focusState.key==='card'
+    ? card
+    : card.querySelector(`[data-focus-key="${focusState.key}"]`);
+  target?.focus();
+}
+
 function renderWordResults() {
+  const focusState=captureWordGridFocus();
   const words=wordQuery.items.map(normalizeWordRecord);
   const resultsCopy=document.getElementById('lexicon-results-copy');
   const grid=document.getElementById('word-grid');
@@ -2055,6 +2089,7 @@ function renderWordResults() {
     loadMore.hidden=!visibility.showLoadMore;
     loadMore.disabled=visibility.disableLoadMore;
   }
+  restoreWordGridFocus(focusState);
 }
 
 function refreshWords({reset=false}={}){
