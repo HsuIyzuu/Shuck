@@ -73,14 +73,21 @@ class ImportPostCommitCleanupError extends Error {
     backupPath,
     restoreSmokePath,
     stagingDirectory,
+    reportPath,
+    reportStagingDirectory,
     cleanupError,
   }) {
+    const recoveryDetails = [
+      backupPath && `backup path: ${backupPath}`,
+      restoreSmokePath && `restore-smoke path: ${restoreSmokePath}`,
+      stagingDirectory && `private staging path: ${stagingDirectory}`,
+      reportPath && `report path: ${reportPath}`,
+      reportStagingDirectory && `report staging path: ${reportStagingDirectory}`,
+    ].filter(Boolean);
     super(
       [
         'import committed but cleanup failed',
-        `backup path: ${backupPath}`,
-        `restore-smoke path: ${restoreSmokePath}`,
-        `private staging path: ${stagingDirectory}`,
+        ...recoveryDetails,
         cleanupError.message,
       ].join('; '),
       { cause: cleanupError },
@@ -91,6 +98,8 @@ class ImportPostCommitCleanupError extends Error {
     this.backupPath = backupPath;
     this.restoreSmokePath = restoreSmokePath;
     this.stagingDirectory = stagingDirectory;
+    this.reportPath = reportPath;
+    this.reportStagingDirectory = reportStagingDirectory;
     this.cleanupError = cleanupError;
   }
 }
@@ -107,6 +116,34 @@ function attachCleanupFailure(primaryError, cleanupError) {
     [primaryError, cleanupError],
     'import failed and importer cleanup also failed',
   );
+}
+
+function finishCleanup({
+  cleanupOperations,
+  primaryError,
+  committed,
+  recoveryDetails,
+}) {
+  const cleanupErrors = [];
+  for (const cleanup of cleanupOperations) {
+    try {
+      cleanup();
+    } catch (error) {
+      cleanupErrors.push(error);
+    }
+  }
+  if (cleanupErrors.length === 0) return;
+  const cleanupError = combineCleanupErrors(cleanupErrors);
+  if (primaryError) {
+    attachCleanupFailure(primaryError, cleanupError);
+  } else if (committed) {
+    throw new ImportPostCommitCleanupError({
+      ...recoveryDetails,
+      cleanupError,
+    });
+  } else {
+    throw cleanupError;
+  }
 }
 
 function validateRetentionArtifact(artifact) {
@@ -997,33 +1034,20 @@ async function importVocabularyDatabase({
     }
     throw error;
   } finally {
-    const cleanupErrors = [];
-    for (const cleanup of [
-      () => backupSource?.close(),
-      () => database?.close(),
-      () => cleanupPrivateStagingDirectory(backupPaths?.stagingDirectory),
-    ]) {
-      try {
-        cleanup();
-      } catch (error) {
-        cleanupErrors.push(error);
-      }
-    }
-    if (cleanupErrors.length > 0) {
-      const cleanupError = combineCleanupErrors(cleanupErrors);
-      if (primaryError) {
-        attachCleanupFailure(primaryError, cleanupError);
-      } else if (committed) {
-        throw new ImportPostCommitCleanupError({
-          backupPath: backup?.backupPath,
-          restoreSmokePath: backup?.restorePath,
-          stagingDirectory: backupPaths?.stagingDirectory.directoryPath,
-          cleanupError,
-        });
-      } else {
-        throw cleanupError;
-      }
-    }
+    finishCleanup({
+      cleanupOperations: [
+        () => backupSource?.close(),
+        () => database?.close(),
+        () => cleanupPrivateStagingDirectory(backupPaths?.stagingDirectory),
+      ],
+      primaryError,
+      committed,
+      recoveryDetails: {
+        backupPath: backup?.backupPath,
+        restoreSmokePath: backup?.restorePath,
+        stagingDirectory: backupPaths?.stagingDirectory.directoryPath,
+      },
+    });
   }
   return {
     ...report,
@@ -1216,6 +1240,7 @@ async function main(argv = process.argv.slice(2), runtime = {}) {
   const reportPublication = prepareReportPublication(args.report, inputPaths);
   let report;
   let committed = false;
+  let primaryError;
   try {
     const options = {
       databasePath: args.db,
@@ -1243,8 +1268,23 @@ async function main(argv = process.argv.slice(2), runtime = {}) {
       throw error;
     }
     return report;
+  } catch (error) {
+    primaryError = error;
+    throw error;
   } finally {
-    cleanupPrivateStagingDirectory(reportPublication?.stagingDirectory);
+    finishCleanup({
+      cleanupOperations: [
+        () => cleanupPrivateStagingDirectory(reportPublication?.stagingDirectory),
+      ],
+      primaryError,
+      committed,
+      recoveryDetails: {
+        backupPath: report?.backup_path,
+        restoreSmokePath: report?.restore_smoke_path,
+        reportPath: reportPublication?.finalPath,
+        reportStagingDirectory: reportPublication?.stagingDirectory.directoryPath,
+      },
+    });
   }
 }
 

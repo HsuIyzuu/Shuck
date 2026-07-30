@@ -1717,6 +1717,142 @@ test('a primary import failure remains primary when private staging cleanup also
   database.close();
 });
 
+test('report staging cleanup failure after publication reports the committed recovery paths', async () => {
+  const databasePath = createDatabase();
+  enableWalMode(databasePath);
+  const directory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'shuck-vocabulary-report-post-commit-cleanup-'),
+  );
+  const reportPath = path.join(directory, 'report.json');
+  let reportStagingDirectory;
+  let failure;
+
+  try {
+    await main([
+      '--db', databasePath,
+      '--backup-dir', directory,
+      '--report', reportPath,
+    ], {
+      beforeReportPublish({ stagedPath }) {
+        reportStagingDirectory = path.dirname(stagedPath);
+        fs.writeFileSync(
+          path.join(reportStagingDirectory, 'unrelated.txt'),
+          'preserve report sibling',
+        );
+      },
+    });
+  } catch (error) {
+    failure = error;
+  }
+
+  assert.equal(failure?.name, 'ImportPostCommitCleanupError');
+  assert.equal(failure?.code, 'IMPORT_COMMITTED_CLEANUP_FAILED');
+  assert.equal(failure?.committed, true);
+  assert.equal(failure?.reportPath, reportPath);
+  assert.equal(failure?.reportStagingDirectory, reportStagingDirectory);
+  assert.equal(failure?.backupPath && fs.existsSync(failure.backupPath), true);
+  assert.equal(failure?.restoreSmokePath && fs.existsSync(failure.restoreSmokePath), true);
+  assert.equal(fs.existsSync(reportPath), true);
+  assert.match(failure?.message || '', /import committed.*cleanup failed/i);
+  assert.match(failure?.message || '', /report path: .*report\.json/i);
+  assert.match(failure?.message || '', /unexpected private staging entry.*unrelated\.txt/i);
+  assert.equal(
+    fs.readFileSync(path.join(reportStagingDirectory, 'unrelated.txt'), 'utf8'),
+    'preserve report sibling',
+  );
+  const imported = openReadonly(databasePath);
+  assert.equal(imported.prepare('SELECT COUNT(*) AS count FROM words').get().count, 3856);
+  imported.close();
+});
+
+test('CLI reports committed report cleanup failure without claiming rollback', async () => {
+  const databasePath = createDatabase();
+  enableWalMode(databasePath);
+  const directory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'shuck-vocabulary-cli-report-cleanup-'),
+  );
+  const reportPath = path.join(directory, 'report.json');
+  let stderr = '';
+
+  const exitCode = await runCli([
+    '--db', databasePath,
+    '--backup-dir', directory,
+    '--report', reportPath,
+  ], {
+    beforeReportPublish({ stagedPath }) {
+      fs.writeFileSync(path.join(path.dirname(stagedPath), 'unrelated.txt'), 'preserve');
+    },
+    stderr: {
+      write(chunk) {
+        stderr += chunk;
+      },
+    },
+  });
+
+  assert.equal(exitCode, 1);
+  assert.match(stderr, /import committed.*cleanup failed/i);
+  assert.match(stderr, /backup path: .*\.backup\.db/i);
+  assert.match(stderr, /restore-smoke path: .*\.restore-smoke\.db/i);
+  assert.match(stderr, /report path: .*report\.json/i);
+  assert.doesNotMatch(stderr, /roll(?:ed)?back/i);
+  assert.equal(fs.existsSync(reportPath), true);
+  const imported = openReadonly(databasePath);
+  assert.equal(imported.prepare('SELECT COUNT(*) AS count FROM words').get().count, 3856);
+  imported.close();
+});
+
+test('a primary import failure remains primary when report staging cleanup also fails', async () => {
+  const databasePath = createDatabase();
+  enableWalMode(databasePath);
+  const directory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'shuck-vocabulary-primary-report-cleanup-'),
+  );
+  const reportPath = path.join(directory, 'report.json');
+  const primaryFailure = new Error('primary report-backed import failed');
+  let reportStagingDirectory;
+  let failure;
+
+  try {
+    await main([
+      '--db', databasePath,
+      '--backup-dir', directory,
+      '--report', reportPath,
+    ], {
+      beforeBackupPublish() {
+        const privateName = fs.readdirSync(directory)
+          .find((name) => name.startsWith('.shuck-vocabulary-report-'));
+        reportStagingDirectory = path.join(directory, privateName);
+        fs.writeFileSync(
+          path.join(reportStagingDirectory, 'unrelated.txt'),
+          'preserve report sibling',
+        );
+        throw primaryFailure;
+      },
+    });
+  } catch (error) {
+    failure = error;
+  }
+
+  assert.equal(failure, primaryFailure);
+  assert.match(failure.message, /primary report-backed import failed/i);
+  assert.match(
+    failure.cleanupError?.message || '',
+    /unexpected private staging entry blocks cleanup: unrelated\.txt/i,
+  );
+  assert.equal(fs.existsSync(reportPath), false);
+  assert.equal(
+    fs.readFileSync(path.join(reportStagingDirectory, 'unrelated.txt'), 'utf8'),
+    'preserve report sibling',
+  );
+  const database = openReadonly(databasePath);
+  assert.equal(database.prepare('SELECT COUNT(*) AS count FROM words').get().count, 0);
+  assert.equal(
+    database.prepare('PRAGMA table_info(words)').all().some((column) => column.name === 'source_key'),
+    false,
+  );
+  database.close();
+});
+
 test('report publish race reports committed state without touching a symlink sentinel target', async () => {
   const databasePath = createDatabase();
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shuck-vocabulary-report-failure-'));
